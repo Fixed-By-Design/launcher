@@ -39,6 +39,6 @@ export function journeyOf(screen: Screen, percent = 0): Journey {
     case 'installing': case 'paused': return { ...beforeInstall, train: beforeInstall.train + percent * .2 }
     case 'ready': return { ...arrived, train: 63 }
     case 'crashed': return { ...arrived, train: 58, problem: true }
-    case 'playing': return { ...arrived, train: 112 }
+    case 'playing': return { ...arrived, train: 134 }
   }
 }

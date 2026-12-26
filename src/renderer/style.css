@@ -50,6 +50,7 @@ svg { flex-shrink: 0; }
 .train img { display: block; width: 100%; }
 .train .rider { position: absolute; left: 42.4979%; top: 31.9749%; width: 18.2733%; }
 .track .train { position: absolute; left: 0; bottom: 0; width: calc(var(--block) * 4.468); transform: translateX(calc(var(--train) * 1vw - 100%)); transition: transform .9s var(--ease); }
+.away .train { transition: transform 2.6s cubic-bezier(.5, 0, .9, .6); }
 .stops { position: absolute; inset: calc(100% + 12px) 0 auto; height: 16px; padding: 0; list-style: none; font-size: 13px; line-height: 16px; }
 .stops li { position: absolute; transform: translateX(-50%); white-space: nowrap; color: var(--muted); }
 .stops li:last-child { transform: translateX(-62%); }
