@@ -19,6 +19,7 @@ const api: LauncherApi = {
   openReleaseNotes: () => ipcRenderer.invoke('launcher:release-notes'),
   applyUpdate: () => ipcRenderer.invoke('launcher:update'),
   checkUpdate: () => ipcRenderer.invoke('launcher:check-update'),
+  downloadUpdate: () => ipcRenderer.invoke('launcher:download-update'),
   onState: callback => {
     const listener = (_event: Electron.IpcRendererEvent, state: LauncherState) => callback(state)
     ipcRenderer.on('launcher:state', listener)

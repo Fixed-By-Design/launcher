@@ -6,7 +6,7 @@ Launcher communautaire Windows x64 et macOS Apple Silicon/Intel pour Fixed SMP. 
 
 Télécharger le petit installateur correspondant à son système depuis les [releases](https://github.com/Fixed-By-Design/launcher/releases/latest). Il recherche la dernière release standard compatible au moment de l’installation, puis télécharge et vérifie le launcher complet. Aucun compte GitHub ni jeton n’est nécessaire.
 
-**Version expérimentale sans signature commerciale.** Windows peut afficher SmartScreen ou bloquer l’exécutable. Les applications macOS sont signées ad hoc pour la cohérence technique de leurs bundles, sans authentification de l’éditeur ni notarisation ; Gatekeeper peut empêcher leur ouverture. Aucun installateur ne désactive ces protections ou ne retire les marqueurs de provenance Internet. Une politique d’entreprise peut empêcher totalement l’installation.
+**Version expérimentale sans signature commerciale.** Windows peut afficher SmartScreen ou bloquer l’exécutable. Les applications macOS sont signées avec un certificat propre au projet, sans Developer ID ni notarisation ; Gatekeeper peut empêcher leur première ouverture. Aucun installateur ne désactive ces protections ou ne retire les marqueurs de provenance Internet. Une politique d’entreprise peut empêcher totalement l’installation.
 
 Le bootstrap Windows nécessite Windows x64 (Intel/AMD) et .NET Framework 4.8. Il ouvre l’installateur NSIS complet, avec choix du dossier. Le bootstrap macOS universel nécessite macOS 12 ou ultérieur, choisit automatiquement le payload Apple Silicon ou Intel et installe dans `~/Applications/Fixed By Design.app`, sans droits administrateur. Le launcher lui-même peut exiger une version macOS plus récente selon Electron.
 
@@ -26,7 +26,11 @@ Les bootstraps interrogent uniquement la release standard courante de ce dépôt
 
 Cette intégrité repose sur HTTPS, GitHub et le contrôle du dépôt. Un manifeste provenant du même dépôt n’est **pas** une signature cryptographique de l’éditeur et ne protège pas contre la compromission de ce dépôt.
 
-Le feed `electron-updater` utilise les GitHub Releases du même dépôt, avec les manifestes `latest.yml` et `latest-mac.yml`, les ZIP macOS et les blockmaps. Une mise à jour impossible est signalée avec réessai. La validation native d’une mise à jour macOS ad hoc entre deux versions reste à réaliser ; si le système la refuse, utiliser à nouveau le bootstrap, sans désactiver les protections. Les mises à jour du modpack restent indépendantes, automatiques après la première installation, hors partie et hors préparation mise en pause.
+Le feed `electron-updater` utilise les GitHub Releases du même dépôt, avec les manifestes `latest.yml` et `latest-mac.yml`, les ZIP macOS et les blockmaps. Une vérification impossible propose de réessayer ; une version trouvée mais refusée à l’installation propose de la télécharger.
+
+macOS n’accepte une mise à jour que si elle porte la même identité que l’application installée. Depuis la 0.2.1, toutes les versions sont signées avec le même certificat. Les 0.1.0 et 0.2.0, signées ad hoc, refusent toute mise à jour : leurs utilisateurs sur Mac doivent installer la 0.2.1 à la main, une seule fois.
+
+Le propriétaire du dépôt crée ce certificat une fois avec `scripts/create-signing-certificate.sh`, qui le range dans les secrets GitHub `MAC_CERTIFICATE` et `MAC_CERTIFICATE_PASSWORD`. Son empreinte publique est suivie dans `scripts/signing-certificate.sha1` ; la CI refuse tout autre certificat et tout build macOS qui ne le porte pas. Garder la sauvegarde en lieu sûr : un nouveau certificat obligerait à tout réinstaller à la main. Les mises à jour du modpack restent indépendantes, automatiques après la première installation, hors partie et hors préparation mise en pause.
 
 Les releases standard de ce dépôt constituent le canal communautaire **expérimental**. « Standard » permet leur résolution par l’API GitHub `/releases/latest` ; cela ne signifie pas une validation production, une signature d’éditeur ou une notarisation.
 

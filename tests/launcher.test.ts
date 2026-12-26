@@ -291,6 +291,21 @@ test('failed memory persistence does not change the active or future preference'
   assert.equal((f.files.get(settingsFile) as MemorySettings).memoryMode, 'auto')
 })
 
+test('an update that cannot be installed leads to the download page instead of a retry loop', async () => {
+  for (const stage of ['update-available', 'update-downloaded']) {
+    const f = await fixture({ packaged: true })
+    f.autoUpdater.emit(stage)
+    f.autoUpdater.emit('error')
+    f.autoUpdater.emit('error')
+    assert.equal((await f.state()).update, 'manual')
+    const checks = f.controls.updateChecks
+    await f.call('check-update')
+    assert.equal(f.controls.updateChecks, checks)
+    await f.call('download-update')
+    assert.equal(f.controls.externalUrls.at(-1), 'https://github.com/Fixed-By-Design/launcher/releases/latest')
+  }
+})
+
 test('updater errors are retryable and applying updates is blocked while a game runs', async () => {
   const f = await fixture({ packaged: true })
   assert.equal((await f.state()).update, 'error')

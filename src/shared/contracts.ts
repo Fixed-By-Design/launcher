@@ -40,7 +40,7 @@ export interface LauncherState {
   maxMemoryMb: number
   recommendedMemoryMb: number
   launcherVersion: string
-  update: 'idle' | 'checking' | 'current' | 'available' | 'ready' | 'error'
+  update: 'idle' | 'checking' | 'current' | 'available' | 'ready' | 'manual' | 'error'
   updateMessage?: string
   updateCheckedAt?: string
   microsoftConfigured: boolean
@@ -66,5 +66,6 @@ export interface LauncherApi {
   openReleaseNotes(): Promise<void>
   applyUpdate(): Promise<void>
   checkUpdate(): Promise<void>
+  downloadUpdate(): Promise<void>
   onState(callback: (state: LauncherState) => void): () => void
 }
