@@ -323,7 +323,7 @@ async function start() {
   })
 
   function createWindow() {
-    window = new BrowserWindow({ width: 1180, height: 780, minWidth: 900, minHeight: 660, backgroundColor: '#101510', title: 'Fixed By Design', icon: join(app.getAppPath(), 'public/icon.png'), show: false, webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } })
+    window = new BrowserWindow({ width: 1180, height: 780, minWidth: 900, minHeight: 660, backgroundColor: '#0a0047', title: 'Fixed By Design', icon: join(app.getAppPath(), 'public/icon.png'), show: false, webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } })
     window.removeMenu()
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     window.webContents.on('will-navigate', event => event.preventDefault())

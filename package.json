@@ -87,6 +87,8 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource/jetbrains-mono": "^6.0.0",
     "@types/node": "^24.13.5",
     "@types/yauzl": "^3.4.0",
     "@vitejs/plugin-vue": "^6.0.9",

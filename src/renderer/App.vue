@@ -1,22 +1,28 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { LauncherState } from '../shared/contracts'
-import { memoryOptions, plainReleaseNotes } from '../shared/presentation'
+import { memoryOptions, releaseNotes } from '../shared/presentation'
+import { journeyOf, screenOf, type Screen } from '../shared/screen'
+import Icon from './Icon.vue'
+import Track from './Track.vue'
 const api = window.launcher!
 const state = ref<LauncherState>({ access: 'signed-out', busy: false, cancellable: false, running: false, runtimeReady: false, minecraftNeedsLogin: true, message: api ? 'Chargement…' : 'Ouvre l’application pour te connecter.', messageType: 'info', memoryMode: 'auto', memoryMb: 4096, maxMemoryMb: 4096, recommendedMemoryMb: 4096, launcherVersion: '0.1.0', update: 'idle', microsoftConfigured: false })
 const settings = ref(false)
 const settingsDialog = ref<HTMLDialogElement>()
 const settingsButton = ref<HTMLButtonElement>()
+const notesDialog = ref<HTMLDialogElement>()
 const memorySelect = ref<HTMLSelectElement>()
 const codePanel = ref<HTMLElement>()
 const copied = ref(false)
 const scenes = [
-  { src: './scenes/towers.png', label: 'Vos constructions', alt: 'Deux tours reliées par une passerelle au bord d’un lac', position: '56% center' },
-  { src: './scenes/fireworks.png', label: 'Les soirées ensemble', alt: 'Des joueurs réunis sous un feu d’artifice sur Fixed SMP', position: '53% center' },
-  { src: './scenes/panorama.png', label: 'Un monde à explorer', alt: 'Vue panoramique sur les montagnes, les rivières et les constructions du serveur', position: '38% center' },
+  { src: './scenes/towers.png', label: 'Vos constructions', alt: 'Deux tours reliées par une passerelle au bord d’un lac', position: '50% 30%' },
+  { src: './scenes/fireworks.png', label: 'Les soirées ensemble', alt: 'Des joueurs réunis sous un feu d’artifice sur Fixed SMP', position: '50% 32%' },
+  { src: './scenes/panorama.png', label: 'Un monde à explorer', alt: 'Vue panoramique sur les montagnes, les rivières et les constructions du serveur', position: '50% 62%' },
 ]
 const scene = ref(1)
+const turnScene = (step: number) => { scene.value = (scene.value + step + scenes.length) % scenes.length }
 const failure = ref('')
+const percent = ref<number>()
 let unsubscribe: (() => void) | undefined
 onMounted(async () => {
   if (!api) return
@@ -30,38 +36,60 @@ async function act(action: () => Promise<unknown>) {
   catch { failure.value = state.value.messageType === 'error' ? state.value.message : 'L’action n’a pas abouti. Réessaie.'; return false }
 }
 const allowed = computed(() => state.value.access === 'allowed')
-const denied = computed(() => state.value.access === 'denied')
-const pending = computed(() => state.value.access === 'pending')
-const unavailable = computed(() => state.value.access === 'unavailable')
-const title = computed(() => denied.value ? 'Compte non autorisé' : unavailable.value ? 'Connexion indisponible' : pending.value ? 'À toi de jouer' : 'Bienvenue sur Fixed SMP')
-const description = computed(() => denied.value ? 'Utilise le compte Discord avec lequel tu es membre de Fixed SMP.' : unavailable.value ? 'Impossible de vérifier ton accès. Ta session est conservée.' : pending.value ? 'Termine la connexion Discord dans la fenêtre de ton navigateur.' : 'Connecte-toi avec le compte Discord membre de Fixed SMP. Tu ajouteras ensuite ton compte Minecraft Java.')
 const disabled = computed(() => state.value.busy || state.value.running)
 const needsMicrosoft = computed(() => state.value.minecraftNeedsLogin || !state.value.minecraftName)
-const hasError = computed(() => !!failure.value || state.value.messageType === 'error')
-const statusMessage = computed(() => {
-  if (hasError.value) return failure.value || state.value.message
-  if (state.value.deviceCode) return state.value.cancellable ? 'En attente de validation dans le navigateur…' : state.value.message
-  if (pending.value || denied.value || unavailable.value) return ''
-  const redundant = ['Tout est prêt pour jouer.', 'Prêt pour la prochaine aventure.', 'Minecraft est en cours d’exécution.', 'Connecte-toi pour accéder à ton launcher.', 'Connexion réussie.']
-  return redundant.includes(state.value.message) ? '' : state.value.message
+const screen = computed(() => screenOf(state.value))
+const arrived = computed(() => screen.value === 'ready' || screen.value === 'playing')
+const showsAccount = computed(() => ['expired', 'checking', 'unreachable', 'install', 'installing', 'paused', 'ready', 'playing'].includes(screen.value))
+const error = computed(() => failure.value || (state.value.messageType === 'error' && !['unavailable', 'expired', 'crashed'].includes(screen.value) ? state.value.message : ''))
+const journey = computed(() => {
+  const current = journeyOf(screen.value, percent.value)
+  return arrived.value || !error.value ? current : { ...current, problem: true }
 })
-const memoryLock = computed(() => state.value.running ? 'Ferme Minecraft pour modifier la mémoire.' : 'Attends la fin de la préparation pour modifier la mémoire.')
+const updatesPack = computed(() => !!state.value.installedVersion && state.value.installedVersion !== state.value.release?.version)
+const expiry = computed(() => state.value.deviceCodeExpiresAt ? new Date(state.value.deviceCodeExpiresAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '')
+
+interface View { title: string; text?: string; label?: string; run?: () => Promise<unknown> }
+const views: Record<Screen, () => View> = {
+  'signed-out': () => ({ title: 'Fixed SMP t’attend', text: 'Connecte-toi avec le compte Discord membre du serveur. Ton compte Minecraft vient juste après.', label: 'Continuer avec Discord', run: () => api.discordLogin() }),
+  pending: () => ({ title: 'Valide dans ton navigateur', text: 'Discord attend ta confirmation. Reviens ici ensuite, le launcher prend la suite.', label: 'Connexion en cours' }),
+  denied: () => ({ title: 'Ce compte n’est pas membre', text: 'Utilise le compte Discord avec lequel tu es sur Fixed SMP.', label: 'Changer de compte Discord', run: () => api.discordLogin() }),
+  unavailable: () => ({ title: 'Impossible de vérifier ton accès', text: 'Ta session est gardée. Vérifie ta connexion internet, puis réessaie.', label: 'Réessayer', run: () => api.refresh() }),
+  minecraft: () => ({ title: 'Ajoute ton compte Minecraft', text: 'Il te faut Minecraft Java, acheté avec un compte Microsoft.', label: 'Connecter Microsoft', run: () => api.microsoftLogin() }),
+  connecting: () => ({ title: 'Connexion à Microsoft', text: state.value.message, label: 'Connexion en cours' }),
+  code: () => ({ title: 'Saisis ce code chez Microsoft', text: `Sur microsoft.com/link${expiry.value && `, avant ${expiry.value}`}.${copied.value ? ' Le launcher attend ta validation.' : ''}` }),
+  expired: () => ({ title: 'Reconnecte ton compte', text: 'Microsoft demande une nouvelle connexion. Ton installation est gardée.', label: 'Reconnecter Microsoft', run: () => api.microsoftLogin() }),
+  checking: () => ({ title: 'Vérification du modpack', text: 'Le launcher cherche la dernière version.', label: 'Réessayer', run: () => api.refresh() }),
+  unreachable: () => ({ title: 'Modpack introuvable', label: 'Réessayer', run: () => api.refresh() }),
+  install: () => updatesPack.value
+    ? { title: 'Mise à jour du modpack', text: `La version ${state.value.release?.version} remplace la ${state.value.installedVersion}.`, label: 'Mettre à jour et jouer', run: () => api.play() }
+    : { title: 'Prêt à installer', text: `Minecraft, Java et le modpack ${state.value.release?.version} s’installent ensemble, dans un dossier à part.`, label: 'Installer et jouer', run: () => api.play() },
+  installing: () => ({ title: (percent.value ?? 0) < 90 ? 'En route' : 'Presque arrivé', label: state.value.cancellable ? undefined : 'Ne ferme pas le launcher' }),
+  paused: () => ({ title: 'Installation en pause', text: 'Les fichiers déjà téléchargés sont gardés.', label: 'Reprendre et jouer', run: () => api.play() }),
+  ready: () => ({ title: 'Minecraft Fixed Edition', text: 'Fixed SMP, un monde à construire ensemble', label: 'Jouer', run: () => api.play() }),
+  playing: () => ({ title: 'Bonne partie', text: 'Le launcher t’attend ici. Ferme Minecraft pour revenir au quai.', label: 'Minecraft est ouvert' }),
+  crashed: () => ({ title: 'Minecraft s’est arrêté', text: 'Les journaux disent pourquoi. Tu peux aussi relancer tout de suite.', label: 'Relancer Minecraft', run: () => api.play() }),
+}
+const view = computed(() => views[screen.value]())
+const signsIntoMicrosoft = computed(() => screen.value === 'minecraft' || screen.value === 'expired')
+const actionDisabled = computed(() => !api || !view.value.run || disabled.value || (allowed.value && !state.value.microsoftConfigured && signsIntoMicrosoft.value))
+const updateText = computed(() => {
+  switch (state.value.update) {
+    case 'available': return 'La mise à jour du launcher se télécharge'
+    case 'ready': return state.value.running ? 'Ferme Minecraft pour mettre à jour le launcher' : state.value.busy ? 'La mise à jour du launcher attend la fin de l’opération' : 'La mise à jour du launcher est prête'
+    case 'manual': case 'error': return state.value.updateMessage || 'Mise à jour du launcher indisponible'
+  }
+})
+const memoryLock = computed(() => state.value.running ? 'Ferme Minecraft pour changer ce réglage' : 'Attends la fin de la préparation pour changer ce réglage')
 async function maintain() {
   settingsDialog.value?.close()
   if (api) await act(() => api.install())
 }
-const playLabel = computed(() => state.value.running ? 'Partie en cours'
-  : state.value.busy ? state.value.operation === 'microsoft' ? 'Connexion Microsoft…' : 'Préparation en cours…'
-  : needsMicrosoft.value ? state.value.minecraftName ? 'Reconnecter Microsoft' : 'Connecter Minecraft'
-  : !state.value.release ? 'Réessayer'
-  : !state.value.runtimeReady ? state.value.installedVersion ? 'Reprendre et jouer' : 'Installer et jouer'
-  : 'Jouer')
-const play = () => api && act(() => needsMicrosoft.value ? api.microsoftLogin() : !state.value.release ? api.refresh() : api.play())
-const notes = computed(() => plainReleaseNotes(state.value.release?.notes || ''))
+const notes = computed(() => releaseNotes(state.value.release?.notes || ''))
+const releaseDate = computed(() => state.value.release && new Date(state.value.release.publishedAt).toLocaleDateString('fr-FR', { dateStyle: 'long' }))
 const memories = computed(() => memoryOptions(state.value.maxMemoryMb, state.value.memoryMb))
 const memoryValue = computed(() => state.value.memoryMode === 'auto' ? 'auto' : String(state.value.memoryMb))
 const memoryLabel = (value: number) => (value / 1024).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Go'
-const expiry = computed(() => state.value.deviceCodeExpiresAt ? new Date(state.value.deviceCodeExpiresAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '')
 const lastUpdateCheck = computed(() => state.value.updateCheckedAt ? new Date(state.value.updateCheckedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '')
 async function openSettings() {
   settings.value = true
@@ -83,14 +111,22 @@ async function changeMemory(event: Event) {
 async function copyCode() {
   if (api) copied.value = await act(() => api.copyDeviceCode())
 }
-watch(allowed, value => {
-  scene.value = value ? 2 : 1
-  if (!value) settingsDialog.value?.close()
+const defaultScene = computed(() => !allowed.value ? 1 : state.value.running || state.value.crashed ? 2 : 0)
+watch(defaultScene, value => { scene.value = value })
+watch(allowed, member => {
+  if (member) return
+  settingsDialog.value?.close()
+  notesDialog.value?.close()
+})
+watch(state, (now, before) => {
+  if (now.progress !== undefined) percent.value = now.progress
+  else if (now.busy && !before.busy) percent.value = undefined
 })
 watch(() => state.value.deviceCode, async code => {
   copied.value = false
   if (!code) return
   settingsDialog.value?.close()
+  notesDialog.value?.close()
   await nextTick()
   codePanel.value?.focus({ preventScroll: true })
   codePanel.value?.scrollIntoView({ block: 'nearest' })
@@ -99,113 +135,110 @@ watch(() => state.value.deviceCode, async code => {
 
 <template>
   <div class="shell">
-    <header class="topbar">
-      <div class="identity"><img src="/icon.png" width="32" height="32" alt=""><span>FIXED BY DESIGN</span></div>
-      <div class="top-actions">
-        <span class="community-label">{{ allowed ? 'Discord · ' + state.discordName : 'Launcher communautaire' }}</span>
-        <button v-if="allowed" ref="settingsButton" class="icon-button" aria-label="Paramètres" aria-haspopup="dialog" :aria-expanded="settings" @click="openSettings">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m9 3-1 3-3 1-2 3 2 2-1 3 2 3 3-1 3 2 3-2 3 1 2-3-1-3 2-2-2-3-3-1-1-3Z"/><circle cx="12" cy="11" r="3"/></svg>
-          Paramètres
-        </button>
+    <section class="scene photo-gallery" aria-label="Photos du serveur">
+      <img class="scene-photo" :src="scenes[scene].src" :alt="scenes[scene].alt" :style="{ objectPosition: scenes[scene].position }">
+      <div class="scene-shade"></div>
+      <header class="topbar">
+        <img class="wordmark" src="/wordmark.png" alt="Fixed By Design">
+        <template v-if="allowed">
+          <span class="member">{{ state.discordName }} sur Discord</span>
+          <button ref="settingsButton" class="icon-button" aria-label="Paramètres" aria-haspopup="dialog" :aria-expanded="settings" @click="openSettings"><Icon name="settings" /></button>
+        </template>
+      </header>
+      <aside v-if="updateText" class="update-banner" :class="{ 'is-error': state.update === 'error' }" aria-label="Mise à jour du launcher">
+        <p role="status">{{ updateText }}</p>
+        <button v-if="state.update === 'error'" class="text-button" :disabled="!api" @click="act(() => api.checkUpdate())">Réessayer</button>
+        <button v-if="state.update === 'manual'" class="text-button" :disabled="!api" @click="act(() => api.downloadUpdate())"><Icon name="external" />Télécharger</button>
+        <button v-if="state.update === 'ready'" class="text-button" :disabled="!api || disabled" @click="act(() => api.applyUpdate())">Redémarrer</button>
+      </aside>
+      <div class="scene-picker" role="group" aria-label="Changer de photo">
+        <span aria-live="polite">{{ scenes[scene].label }}</span>
+        <button aria-label="Photo précédente" @click="turnScene(-1)"><Icon name="previous" /></button>
+        <button aria-label="Photo suivante" @click="turnScene(1)"><Icon name="next" /></button>
       </div>
-    </header>
-    <aside v-if="state.update === 'error' || state.update === 'manual' || state.update === 'available' || state.update === 'ready'" class="update-banner" :class="{ 'is-error': state.update === 'error' || state.update === 'manual' }" aria-label="Mise à jour du launcher">
-      <p role="status">{{ state.update === 'error' || state.update === 'manual' ? state.updateMessage || 'Mise à jour du launcher indisponible.' : state.update === 'ready' ? (state.running ? 'Mise à jour prête. Ferme Minecraft pour redémarrer le launcher.' : state.busy ? 'Mise à jour prête. Attends la fin de l’opération.' : 'Une mise à jour du launcher est prête.') : 'Téléchargement de la mise à jour du launcher…' }}</p>
-      <button v-if="state.update === 'error'" class="text-button" :disabled="!api" @click="api && act(() => api.checkUpdate())">Réessayer</button>
-      <button v-if="state.update === 'manual'" class="secondary" :disabled="!api" @click="api && act(() => api.downloadUpdate())">Télécharger</button>
-      <button v-if="state.update === 'ready'" class="secondary" :disabled="!api || disabled" @click="api && act(() => api.applyUpdate())">Redémarrer pour mettre à jour</button>
-    </aside>
+      <Track :journey="journey" />
+    </section>
 
-    <main class="gate" :class="{ dashboard: allowed, 'has-device-code': !!state.deviceCode }">
-      <div v-if="!allowed" class="gate-copy">
-        <span class="eyebrow">MINECRAFT · JAVA EDITION</span>
-        <h1>{{ title }}</h1>
-        <p class="intro">{{ description }}</p>
-        <button v-if="!denied && !unavailable" class="primary discord" :disabled="!api || state.busy" @click="api && act(() => api.discordLogin())">
-          <svg width="23" height="18" viewBox="0 0 24 20" fill="currentColor" aria-hidden="true"><path d="M20 2a19 19 0 0 0-5-1l-.6 1.3a18 18 0 0 0-5 0L9 1a19 19 0 0 0-5 1C1 6 0 10 1 15a19 19 0 0 0 6 3l1-2-2-1 .5-.4a16 16 0 0 0 11 0l.5.4-2 1 1 2a19 19 0 0 0 6-3c1-5 0-9-3-13ZM8 12c-1 0-1.6-1-1.6-2S7 8 8 8s1.6 1 1.6 2S9 12 8 12Zm8 0c-1 0-1.6-1-1.6-2S15 8 16 8s1.6 1 1.6 2S17 12 16 12Z"/></svg>
-          {{ pending ? 'Connexion en cours…' : 'Continuer avec Discord' }}
-        </button>
-        <button v-else class="primary" :disabled="!api || state.busy" @click="api && act(() => denied ? api.discordLogin() : api.refresh())">{{ denied ? 'Changer de compte Discord' : 'Réessayer' }}</button>
-        <div v-if="pending" class="gate-actions">
-          <button class="text-button" :disabled="!state.cancellable" @click="api && act(() => api.openDiscordLogin())">Rouvrir le navigateur ↗</button>
-          <button class="text-button" :disabled="!state.cancellable" @click="api && act(() => api.cancelOperation())">Annuler</button>
+    <main class="platform" :class="'on-' + screen">
+      <section ref="codePanel" :class="screen === 'code' ? 'device-code' : 'copy'" tabindex="-1" aria-labelledby="title">
+        <h1 id="title"><img v-if="screen === 'ready'" src="/station/title.webp" :alt="view.title"><template v-else>{{ view.title }}</template></h1>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-else-if="view.text" class="text">{{ view.text }}</p>
+        <div v-if="screen === 'installing'" class="progress" role="progressbar" aria-label="Préparation du jeu" :aria-valuenow="percent === undefined ? undefined : Math.floor(percent)" :aria-valuetext="state.message" aria-valuemin="0" aria-valuemax="100">
+          <strong v-if="percent !== undefined">{{ Math.floor(percent) }}&nbsp;%</strong>
+          <span>{{ state.message }}</span>
         </div>
-        <p v-else-if="!denied && !unavailable" class="muted privacy">Connexion mémorisée sur cet appareil.</p>
-        <p v-if="statusMessage" class="status-message" :class="{ 'is-error': hasError }" :role="hasError ? 'alert' : 'status'">{{ statusMessage }}</p>
-      </div>
+        <div v-if="screen === 'code'" class="code" role="img" :aria-label="'Code ' + state.deviceCode"><span v-for="(character, index) in state.deviceCode" :key="index">{{ character }}</span></div>
+        <p v-if="arrived && state.release" class="release"><span>Modpack {{ state.release.version }}</span><button v-if="notes.length" class="text-button" aria-haspopup="dialog" @click="notesDialog?.showModal()">Voir les nouveautés</button></p>
+      </section>
 
-      <div v-else class="gate-copy launch-copy">
-        <div class="pack-heading"><span class="eyebrow">MINECRAFT JAVA</span><span v-if="state.release" class="version-tag">Modpack {{ state.release.version }}</span></div>
-        <h1 :class="{ 'visually-hidden': state.deviceCode }">Fixed SMP<span class="title-dot">.</span></h1>
-        <p v-if="!state.deviceCode" class="intro">Un monde à construire ensemble.</p>
-        <ol v-if="!state.runtimeReady || needsMicrosoft" class="setup-steps" aria-label="Préparer le jeu">
-          <li class="complete"><span aria-hidden="true">✓</span> Discord</li><li :class="{ complete: !needsMicrosoft }" :aria-current="needsMicrosoft ? 'step' : undefined">{{ needsMicrosoft ? '2' : '✓' }} · Minecraft</li><li :aria-current="!needsMicrosoft ? 'step' : undefined">3 · Installation</li>
-        </ol>
-        <section v-if="state.deviceCode" ref="codePanel" class="device-code" tabindex="-1" aria-labelledby="code-title">
-          <h2 id="code-title">Connexion Microsoft</h2>
-          <p>Saisis ce code sur microsoft.com/link<span v-if="expiry"> avant {{ expiry }}</span>.</p>
-          <strong>{{ state.deviceCode }}</strong>
-          <div class="device-actions">
-            <button class="secondary" :disabled="!state.cancellable" @click="copyCode">{{ copied ? 'Code copié' : 'Copier le code' }}</button>
-            <button class="text-button" :disabled="!state.cancellable" @click="api && act(() => api.openMicrosoftLogin())">Ouvrir la page Microsoft ↗</button>
-            <button class="text-button" :disabled="!state.cancellable" @click="api && act(() => api.cancelOperation())">Annuler</button>
-          </div>
+      <section class="actions" aria-label="Lancement du jeu">
+        <div v-if="showsAccount" class="account">
+          <img src="/station/head.webp" width="36" height="36" alt="">
+          <div><span :class="{ 'is-error': screen === 'expired' }">{{ screen === 'expired' ? 'Session Microsoft expirée' : 'Compte Minecraft' }}</span><strong>{{ state.minecraftName }}</strong></div>
+          <button v-if="!disabled" class="text-button" :disabled="!state.microsoftConfigured" aria-label="Choisir un autre compte Minecraft" @click="act(() => api.microsoftLogin())">Changer</button>
+        </div>
+        <template v-if="screen === 'code'">
+          <button class="primary" :disabled="!state.cancellable" @click="act(() => api.openMicrosoftLogin())"><Icon name="external" />Ouvrir la page Microsoft</button>
+          <button class="secondary copy-code" :disabled="!state.cancellable" @click="copyCode"><Icon :name="copied ? 'check' : 'copy'" />{{ copied ? 'Code copié' : 'Copier le code' }}</button>
           <span v-if="copied" class="visually-hidden" role="status">Le code est dans le presse-papiers.</span>
-        </section>
-        <div v-else class="account minecraft-account">
-          <div class="account-symbol" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 10 9-5M3 7l9 5v10"/></svg></div>
-          <div class="account-name"><span class="muted">Compte Minecraft</span><strong>{{ state.minecraftName || 'Pas encore connecté' }}</strong></div>
-          <button v-if="state.minecraftName" class="text-button" :disabled="disabled || !state.microsoftConfigured" aria-label="Choisir un autre compte Minecraft" @click="api && act(() => api.microsoftLogin())">Changer</button>
+        </template>
+        <button v-if="view.label" class="primary play" :disabled="actionDisabled" @click="view.run && act(view.run)">{{ view.label }}</button>
+        <button v-if="screen === 'crashed'" class="secondary" @click="act(() => api.openLogs())"><Icon name="log" />Ouvrir les journaux</button>
+        <p v-if="screen === 'signed-out'" class="hint">Ta connexion reste sur cet appareil.</p>
+        <p v-if="allowed && !state.microsoftConfigured" class="hint">Connexion Microsoft indisponible dans cette version du launcher.</p>
+        <div v-if="state.cancellable" class="links">
+          <button v-if="screen === 'pending'" class="text-button reopen" @click="act(() => api.openDiscordLogin())"><Icon name="external" />Rouvrir le navigateur</button>
+          <button class="text-button cancel-operation" @click="act(() => api.cancelOperation())">Annuler</button>
         </div>
-        <section class="launch-panel" aria-label="Lancement du jeu">
-          <button v-if="!state.deviceCode" class="primary play" :disabled="!api || disabled || !state.microsoftConfigured" @click="play"><span aria-hidden="true">{{ state.running ? '■' : needsMicrosoft ? '↗' : '▶' }}</span>{{ playLabel }}</button>
-          <div class="launch-info" :class="{ 'error-panel': hasError }">
-            <p v-if="statusMessage" :class="{ 'is-error': hasError }" :role="hasError ? 'alert' : 'status'">{{ statusMessage }}</p>
-            <div v-if="state.busy && !state.deviceCode" class="progress" role="progressbar" aria-label="Progression de l’étape en cours" :aria-valuenow="state.progress" aria-valuemin="0" aria-valuemax="100"><span :class="{ indeterminate: state.progress === undefined }" :style="{ width: state.progress === undefined ? '30%' : state.progress + '%' }"></span></div>
-            <span v-if="state.busy && !state.deviceCode && state.progress !== undefined" class="muted">{{ Math.round(state.progress) }} % de cette étape</span>
-            <button v-if="state.cancellable && !state.deviceCode" class="text-button cancel-operation" @click="api && act(() => api.cancelOperation())">Annuler l’opération</button>
-            <button v-if="hasError && !disabled && !needsMicrosoft" class="text-button" @click="api && act(() => api.openLogs())">Ouvrir les journaux ↗</button>
-          </div>
-        </section>
-        <p v-if="!state.microsoftConfigured" class="notice">Connexion Microsoft indisponible dans cette version du launcher.</p>
-      </div>
-
-      <div class="landscape photo-gallery">
-        <img class="scene-photo" :src="scenes[scene].src" :alt="scenes[scene].alt" :style="{ objectPosition: scenes[scene].position }">
-        <div class="scene-shade"></div>
-        <div class="scene-heading"><span>SUR NOTRE SERVEUR</span><span>0{{ scene + 1 }} / 03</span></div>
-        <div class="scene-bottom"><p>{{ scenes[scene].label }}<span>.</span></p><div class="scene-picker" role="group" aria-label="Captures du serveur"><button v-for="(image, index) in scenes" :key="image.src" :aria-label="image.label" :aria-pressed="scene === index" :class="{ selected: scene === index }" @click="scene = index"><img :src="image.src" alt=""></button></div></div>
-      </div>
-      <div v-if="allowed && notes" class="dashboard-support">
-        <details class="release-notes"><summary>Nouveautés du modpack <span>{{ state.release?.version }}</span></summary><div class="notes-body"><p tabindex="0" aria-label="Notes de version">{{ notes }}</p><button class="text-button" @click="api && act(() => api.openReleaseNotes())">Voir la publication sur Modrinth ↗</button></div></details>
-      </div>
+      </section>
     </main>
 
     <footer>
       <span>Launcher {{ state.launcherVersion }}</span>
       <span v-if="state.update === 'checking' || state.update === 'current'" role="status" :title="lastUpdateCheck ? 'Dernière vérification : ' + lastUpdateCheck : undefined">{{ state.update === 'checking' ? 'Vérification…' : 'Launcher à jour' }}</span>
-      <button v-if="state.update === 'idle' || state.update === 'current'" class="text-button" :disabled="!api" @click="api && act(() => api.checkUpdate())">Vérifier les mises à jour</button>
+      <button v-if="state.update === 'idle' || state.update === 'current'" class="text-button" :disabled="!api" @click="act(() => api.checkUpdate())">Vérifier les mises à jour</button>
     </footer>
 
-    <dialog ref="settingsDialog" class="settings-dialog" aria-labelledby="settings-title" @close="closeSettings">
-      <div class="dialog-heading"><h2 id="settings-title">Paramètres</h2><button class="text-button" @click="settingsDialog?.close()">Fermer <span aria-hidden="true">×</span></button></div>
-      <div class="settings">
-        <section class="settings-section" aria-labelledby="memory-title">
-          <div class="setting-row"><div><label id="memory-title" for="memory">Mémoire du jeu</label><p id="memory-help" class="muted">Enregistrée automatiquement.</p></div><select id="memory" ref="memorySelect" :value="memoryValue" :disabled="disabled" aria-describedby="memory-help" @change="changeMemory"><option value="auto">Auto · {{ memoryLabel(state.recommendedMemoryMb) }}</option><option v-for="memory in memories" :key="memory" :value="memory">{{ memoryLabel(memory) }}</option></select></div>
-          <details class="memory-details"><summary>Comment choisir ?</summary><p>Auto utilise la moitié de la RAM, jusqu’à 8 Go. Tu peux aussi choisir une valeur fixe, jusqu’à {{ memoryLabel(state.maxMemoryMb) }} sur cet appareil.</p></details>
-          <p v-if="state.preferredMemoryMb && state.preferredMemoryMb > state.memoryMb && state.memoryMode === 'manual'" class="notice">Ton choix de {{ memoryLabel(state.preferredMemoryMb) }} reste enregistré. {{ memoryLabel(state.memoryMb) }} sont utilisables sur cet appareil.</p>
-          <p v-if="disabled" class="notice">{{ memoryLock }}</p>
+    <dialog ref="settingsDialog" class="drawer settings-dialog" aria-labelledby="settings-title" @close="closeSettings" @click.self="settingsDialog?.close()">
+      <div class="drawer-body">
+        <header><h2 id="settings-title">Paramètres</h2><button class="icon-button" aria-label="Fermer" @click="settingsDialog?.close()"><Icon name="close" /></button></header>
+        <p v-if="failure" class="error" role="alert">{{ failure }}</p>
+        <section aria-labelledby="memory-title">
+          <h3><label id="memory-title" for="memory">Mémoire du jeu</label></h3>
+          <div class="select"><select id="memory" ref="memorySelect" :value="memoryValue" :disabled="disabled" aria-describedby="memory-help" @change="changeMemory"><option value="auto">Auto, {{ memoryLabel(state.recommendedMemoryMb) }}</option><option v-for="memory in memories" :key="memory" :value="memory">{{ memoryLabel(memory) }}</option></select><Icon name="expand" /></div>
+          <p id="memory-help" class="hint">{{ disabled ? memoryLock : 'Auto prend la moitié de la mémoire de ton ordinateur, 8 Go au plus' }}</p>
+          <p v-if="state.preferredMemoryMb && state.preferredMemoryMb > state.memoryMb && state.memoryMode === 'manual'" class="hint notice">Ton choix de {{ memoryLabel(state.preferredMemoryMb) }} reste enregistré. {{ memoryLabel(state.memoryMb) }} sont utilisables sur cet appareil.</p>
         </section>
-        <section class="settings-section" aria-labelledby="installation-title">
-          <div class="section-heading"><h3 id="installation-title">Installation</h3><span class="muted">{{ state.installedVersion ? 'Modpack ' + state.installedVersion : 'Pas encore installé' }}</span></div>
-          <div class="maintenance-actions"><button class="secondary" :disabled="state.busy" @click="api && act(() => api.openFolder())">Dossier du jeu ↗</button><button class="secondary" :disabled="state.busy" @click="api && act(() => api.openLogs())">Journaux ↗</button><button class="secondary" :disabled="disabled || needsMicrosoft || !state.release" @click="maintain">{{ state.runtimeReady ? 'Vérifier les fichiers' : 'Préparer sans lancer' }}</button></div>
+        <section aria-labelledby="installation-title">
+          <h3 id="installation-title">Installation <span>{{ state.installedVersion ? 'Modpack ' + state.installedVersion : 'Pas encore installé' }}</span></h3>
+          <div class="maintenance-actions">
+            <button :disabled="state.busy" @click="act(() => api.openFolder())"><Icon name="folder" /><span>Ouvrir le dossier du jeu</span><Icon name="next" /></button>
+            <button :disabled="state.busy" @click="act(() => api.openLogs())"><Icon name="log" /><span>Ouvrir les journaux</span><Icon name="next" /></button>
+            <button :disabled="disabled || needsMicrosoft || !state.release" @click="maintain"><Icon name="verify" /><span>{{ state.runtimeReady ? 'Vérifier les fichiers' : 'Installer sans lancer' }}</span><Icon name="next" /></button>
+          </div>
         </section>
-        <section class="settings-section" aria-labelledby="discord-title">
-          <div class="setting-row"><div><h3 id="discord-title">Session Discord</h3><p class="muted">{{ state.discordName }}</p></div><button class="text-button" :disabled="disabled" @click="api && act(() => api.logout())">Se déconnecter</button></div>
-          <p class="session-help muted">Déconnecte aussi le compte Minecraft de ce launcher.</p>
+        <section aria-labelledby="discord-title">
+          <h3 id="discord-title">Compte Discord <span>{{ state.discordName }}</span></h3>
+          <p class="hint">Se déconnecter retire aussi ton compte Minecraft de ce launcher.</p>
+          <button class="secondary" :disabled="disabled" @click="act(() => api.logout())">Se déconnecter</button>
         </section>
       </div>
-      <p v-if="failure" class="is-error" role="alert">{{ failure }}</p>
+    </dialog>
+
+    <dialog ref="notesDialog" class="drawer notes-dialog" aria-labelledby="notes-title" @click.self="notesDialog?.close()">
+      <div class="drawer-body">
+        <header><h2 id="notes-title">Nouveautés</h2><button class="icon-button" aria-label="Fermer" @click="notesDialog?.close()"><Icon name="close" /></button></header>
+        <p class="hint">Modpack {{ state.release?.version }}, {{ releaseDate }}</p>
+        <div class="notes-train"><img src="/station/train.webp" alt=""></div>
+        <div class="notes-body" tabindex="0" role="region" aria-label="Notes de version">
+          <template v-for="(note, index) in notes" :key="index">
+            <h3 v-if="note.kind === 'heading'">{{ note.text }}</h3>
+            <template v-else><h4 v-if="note.title">{{ note.title }}</h4><p v-if="note.text">{{ note.text }}</p></template>
+          </template>
+        </div>
+        <button class="text-button" @click="act(() => api.openReleaseNotes())"><Icon name="external" />Tout lire sur Modrinth</button>
+      </div>
     </dialog>
   </div>
 </template>
