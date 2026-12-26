@@ -48,9 +48,10 @@ async function start() {
   let operation: AbortController | undefined
   let checkingUpdate: Promise<void> | undefined
   let gamePid: number | undefined
-  const view = (): LauncherState => state.access === 'allowed' ? { ...state } : { ...state, minecraftName: undefined, discordName: undefined, release: undefined, installedVersion: undefined, deviceCode: undefined, deviceCodeExpiresAt: undefined }
+  const view = (): LauncherState => state.access === 'allowed' ? { ...state, preparationPaused: !!settings.preparationPaused } : { ...state, minecraftName: undefined, discordName: undefined, release: undefined, installedVersion: undefined, deviceCode: undefined, deviceCodeExpiresAt: undefined }
   const send = () => { if (window && !window.isDestroyed()) window.webContents.send('launcher:state', view()) }
   const report = (message: string, progress?: number) => { state.message = message; state.progress = progress; state.messageType = 'info'; send() }
+  const reportStretch = (from: number, to: number) => (message: string, progress?: number) => report(message, progress === undefined ? undefined : from + (to - from) * progress / 100)
   const reportError = (error: unknown) => {
     const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
     state.message = code === 'ENOSPC' ? 'Le disque est plein. Libère de l’espace, puis reprends la préparation.'
@@ -103,7 +104,7 @@ async function start() {
     if (state.busy || state.running) throw new Error('Attends la fin de l’opération ou ferme Minecraft.')
     const controller = new AbortController()
     operation = controller
-    state.busy = true; state.operation = kind; state.cancellable = true; state.messageType = 'info'; send()
+    state.busy = true; state.operation = kind; state.cancellable = true; state.messageType = 'info'; state.crashed = false; send()
     try { await work(controller.signal) }
     catch (error) {
       if (kind === 'install' || kind === 'launch') { settings.preparationPaused = true; await saveSettings() }
@@ -126,9 +127,9 @@ async function start() {
     await saveSettings()
     state.runtimeReady = false
     await rm(join(root, 'runtime-ready.json'), { force: true })
-    const installed = await installPack(root, release, report, signal, committing => { state.cancellable = !committing && !signal.aborted; send() })
+    const installed = await installPack(root, release, reportStretch(0, 50), signal, committing => { state.cancellable = !committing && !signal.aborted; send() })
     state.installedVersion = installed.version
-    const runtime = await installRuntime(root, installed, report, signal)
+    const runtime = await installRuntime(root, installed, reportStretch(50, 100), signal)
     signal.throwIfAborted()
     state.runtimeReady = true
     report('Tout est prêt pour jouer.')
@@ -278,7 +279,7 @@ async function start() {
       child.once('error', () => { releaseProcess(); reportError(new Error('Minecraft n’a pas pu démarrer.')) })
       child.once('exit', (code, exitSignal) => {
         releaseProcess()
-        if (code !== 0 || exitSignal) reportError(new Error('Minecraft s’est fermé avec une erreur. Les journaux sont dans le dossier du jeu.'))
+        if (code !== 0 || exitSignal) { state.crashed = true; reportError(new Error('Minecraft s’est fermé avec une erreur. Les journaux sont dans le dossier du jeu.')) }
         else report('Prêt pour la prochaine aventure.')
         void refresh().catch(reportError)
       })

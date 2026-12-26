@@ -28,7 +28,7 @@ async function fixture(options: { firstRun?: boolean; noProfile?: boolean; ready
     failAuth: false, waitAuth: false, waitRuntime: false, authWaiting: false, runtimeWaiting: false,
     updateFails: true, folderFails: false, settingsFail: false, launchMemory: 0,
     installs: 0, runtimes: 0, logins: 0, launches: 0, updateChecks: 0, updateInstalls: 0,
-    externalUrls: [] as string[], openedPaths: [] as string[],
+    progress: [] as Array<number | undefined>, externalUrls: [] as string[], openedPaths: [] as string[],
     copied: '', closedDialog: false, hidden: false, minimized: false,
   }
   const app = Object.assign(new EventEmitter(), {
@@ -43,7 +43,7 @@ async function fixture(options: { firstRun?: boolean; noProfile?: boolean; ready
   const windows: Window[] = []
   class Window extends EventEmitter {
     webContents = Object.assign(new EventEmitter(), {
-      mainFrame: {}, send() {}, setWindowOpenHandler() {},
+      mainFrame: {}, send(_channel: string, state: LauncherState) { if (state.message === 'pack' || state.message === 'runtime') controls.progress.push(state.progress) }, setWindowOpenHandler() {},
       session: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} },
     })
     constructor() { super(); windows.push(this) }
@@ -108,11 +108,12 @@ async function fixture(options: { firstRun?: boolean; noProfile?: boolean; ready
     },
     '../installer/pack.js': {
       recover: async () => {},
-      installPack: async () => { controls.installs++; const installed = { ...release, minecraft: '26.1.2', fabric: '0.19.2', files: {} }; files.set(join(root, 'installed.json'), installed); return installed },
+      installPack: async (_root: string, _release: unknown, report: (message: string, progress?: number) => void) => { controls.installs++; report('pack'); report('pack', 95); report('pack', 100); const installed = { ...release, minecraft: '26.1.2', fabric: '0.19.2', files: {} }; files.set(join(root, 'installed.json'), installed); return installed },
     },
     '../installer/runtime.js': {
       runtimeReady: async () => controls.ready,
-      installRuntime: async (_root: string, _pack: unknown, _report: unknown, signal: AbortSignal) => {
+      installRuntime: async (_root: string, _pack: unknown, report: (message: string, progress?: number) => void, signal: AbortSignal) => {
+        report('runtime'); report('runtime', 50); report('runtime', 100)
         controls.runtimes++
         if (controls.waitRuntime) { controls.runtimeWaiting = true; await waitForAbort(signal) }
         if (controls.failRuntime) throw new Error('Java temporairement indisponible.')
@@ -198,6 +199,7 @@ test('cancelling preparation is durable and does not restart on refresh', async 
   assert.equal((await f.state()).runtimeReady, false)
   assert.match((await f.state()).message, /annulée/)
   assert.equal((f.files.get(settingsFile) as { preparationPaused: boolean }).preparationPaused, true)
+  assert.equal((await f.state()).preparationPaused, true)
   await f.call('refresh')
   assert.equal(f.controls.runtimes, 1)
 })
@@ -325,6 +327,24 @@ test('updater errors are retryable and applying updates is blocked while a game 
   assert.equal(f.controls.updateInstalls, 1)
 })
 
+
+test('a crash is remembered until the next launch, a normal exit is not', async () => {
+  const f = await fixture()
+  await f.call('play')
+  f.child.emit('exit', 0, null)
+  assert.ok(!(await f.state()).crashed)
+  await f.call('play')
+  f.child.emit('exit', 1, null)
+  assert.equal((await f.state()).crashed, true)
+  await f.call('play')
+  assert.equal((await f.state()).crashed, false)
+})
+
+test('preparation progress is one journey from the modpack to the game', async () => {
+  const f = await fixture()
+  await f.call('install')
+  assert.deepEqual(f.controls.progress, [undefined, 47.5, 50, undefined, 75, 100])
+})
 
 test('maintenance opens only the game logs and the validated Modrinth publication', async () => {
   const f = await fixture()

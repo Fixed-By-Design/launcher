@@ -26,6 +26,8 @@ export interface LauncherState {
   release?: PackRelease
   installedVersion?: string
   runtimeReady: boolean
+  preparationPaused?: boolean
+  crashed?: boolean
   minecraftNeedsLogin: boolean
   busy: boolean
   operation?: 'discord' | 'microsoft' | 'install' | 'launch'
