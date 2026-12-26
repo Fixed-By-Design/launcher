@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { memoryLimits, memoryOptions, memorySelection, plainReleaseNotes } from '../src/shared/presentation.js'
+import { memoryLimits, memoryOptions, memorySelection, plainReleaseNotes, releaseNotes } from '../src/shared/presentation.js'
+import { journeyOf, screenOf } from '../src/shared/screen.js'
+import type { LauncherState } from '../src/shared/contracts.js'
 import { minecraftProfile, MinecraftLoginError } from '../src/shared/minecraft.js'
 
 test('memory choices reserve system RAM and retain a valid current selection', () => {
@@ -44,6 +46,44 @@ test('release notes are readable plain text, never generated HTML', () => {
     'Nouveautés\n\n- Java et Fabric\nNotes — https://example.test/notes')
   assert.equal(plainReleaseNotes('![Image](https://example.test/a.png)'), 'Image')
   assert.equal(plainReleaseNotes('<script>example</script>'), '<script>example</script>')
+})
+
+test('release notes keep their headings and named items', () => {
+  assert.deepEqual(releaseNotes('### New\n\n- **Elytra** (Exploration). `Space` beats.\n- Client-only menu.\n<!-- a\nb -->\nBy [us](https://example.test).'), [
+    { kind: 'heading', text: 'New' },
+    { kind: 'item', title: 'Elytra', text: '(Exploration). Space beats.' },
+    { kind: 'item', title: undefined, text: 'Client-only menu.' },
+    { kind: 'text', text: 'By us — https://example.test.' },
+  ])
+})
+
+test('each launcher state leads to one screen, and the train only moves forward', () => {
+  const member = { access: 'allowed', messageType: 'info', minecraftNeedsLogin: true } as LauncherState
+  const player = { ...member, minecraftName: 'Player', minecraftNeedsLogin: false, release: {} } as LauncherState
+  const steps: Array<[Partial<LauncherState>, string]> = [
+    [{ ...member, access: 'signed-out' }, 'signed-out'],
+    [{ ...member, access: 'pending', busy: true, operation: 'discord' }, 'pending'],
+    [{ ...member, busy: true, operation: 'discord' }, 'minecraft'],
+    [{ ...member, busy: true, operation: 'microsoft' }, 'connecting'],
+    [{ ...member, busy: true, operation: 'microsoft', deviceCode: 'A' }, 'code'],
+    [player, 'install'],
+    [{ ...player, busy: true, operation: 'install' }, 'installing'],
+    [{ ...player, running: true, runtimeReady: true }, 'playing'],
+  ]
+  let train = 0
+  for (const [state, expected] of steps) {
+    const screen = screenOf(state as LauncherState)
+    assert.equal(screen, expected)
+    assert.ok(journeyOf(screen).train >= train)
+    train = journeyOf(screen).train
+  }
+  assert.equal(screenOf({ ...player, minecraftNeedsLogin: true }), 'expired')
+  assert.equal(screenOf({ ...player, preparationPaused: true }), 'paused')
+  assert.equal(screenOf({ ...player, runtimeReady: true }), 'ready')
+  assert.equal(screenOf({ ...player, runtimeReady: true, crashed: true }), 'crashed')
+  assert.equal(screenOf({ ...player, release: undefined }), 'checking')
+  assert.equal(screenOf({ ...player, release: undefined, messageType: 'error' }), 'unreachable')
+  assert.ok(journeyOf('installing', 100).train < journeyOf('playing').train)
 })
 
 test('the Microsoft diagnostic rejects every failed or invalid Java profile', async () => {

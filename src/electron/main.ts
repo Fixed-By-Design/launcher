@@ -7,13 +7,14 @@ import { totalmem } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mkdir, rm } from 'node:fs/promises'
 import { z } from 'zod'
-import { releaseSchema, type LauncherState, type PackRelease } from '../shared/contracts.js'
+import { releaseSchema, type LauncherState, type PackRelease, type PlayerSkin } from '../shared/contracts.js'
 import { memoryLimits, memorySelection, type MemorySettings } from '../shared/presentation.js'
 import { MinecraftLoginError } from '../shared/minecraft.js'
 import { atomicJson, json, requestSignal } from '../installer/files.js'
 import { installPack, recover, type Installed } from '../installer/pack.js'
 import { installRuntime, runtimeReady } from '../installer/runtime.js'
 import { MinecraftAccount } from './microsoft.js'
+import { playerSkin } from './skin.js'
 import { Vault } from './vault.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -48,9 +49,11 @@ async function start() {
   let operation: AbortController | undefined
   let checkingUpdate: Promise<void> | undefined
   let gamePid: number | undefined
-  const view = (): LauncherState => state.access === 'allowed' ? { ...state } : { ...state, minecraftName: undefined, discordName: undefined, release: undefined, installedVersion: undefined, deviceCode: undefined, deviceCodeExpiresAt: undefined }
+  let skinOwner: string | undefined
+  const view = (): LauncherState => state.access === 'allowed' ? { ...state, preparationPaused: !!settings.preparationPaused } : { ...state, minecraftName: undefined, minecraftSkin: undefined, discordName: undefined, release: undefined, installedVersion: undefined, deviceCode: undefined, deviceCodeExpiresAt: undefined }
   const send = () => { if (window && !window.isDestroyed()) window.webContents.send('launcher:state', view()) }
   const report = (message: string, progress?: number) => { state.message = message; state.progress = progress; state.messageType = 'info'; send() }
+  const reportStretch = (from: number, to: number) => (message: string, progress?: number) => report(message, progress === undefined ? undefined : from + (to - from) * progress / 100)
   const reportError = (error: unknown) => {
     const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
     state.message = code === 'ENOSPC' ? 'Le disque est plein. Libère de l’espace, puis reprends la préparation.'
@@ -103,7 +106,7 @@ async function start() {
     if (state.busy || state.running) throw new Error('Attends la fin de l’opération ou ferme Minecraft.')
     const controller = new AbortController()
     operation = controller
-    state.busy = true; state.operation = kind; state.cancellable = true; state.messageType = 'info'; send()
+    state.busy = true; state.operation = kind; state.cancellable = true; state.messageType = 'info'; state.crashed = false; send()
     try { await work(controller.signal) }
     catch (error) {
       if (kind === 'install' || kind === 'launch') { settings.preparationPaused = true; await saveSettings() }
@@ -126,9 +129,9 @@ async function start() {
     await saveSettings()
     state.runtimeReady = false
     await rm(join(root, 'runtime-ready.json'), { force: true })
-    const installed = await installPack(root, release, report, signal, committing => { state.cancellable = !committing && !signal.aborted; send() })
+    const installed = await installPack(root, release, reportStretch(0, 50), signal, committing => { state.cancellable = !committing && !signal.aborted; send() })
     state.installedVersion = installed.version
-    const runtime = await installRuntime(root, installed, report, signal)
+    const runtime = await installRuntime(root, installed, reportStretch(50, 100), signal)
     signal.throwIfAborted()
     state.runtimeReady = true
     report('Tout est prêt pour jouer.')
@@ -192,6 +195,23 @@ async function start() {
     try { await shell.openExternal('https://www.microsoft.com/link') }
     catch { throw new Error('Le navigateur n’a pas pu s’ouvrir. Ouvre https://www.microsoft.com/link et saisis le code affiché.') }
   }
+  const skinFile = join(root, 'skin.json')
+  async function showSkin(id: string) {
+    if (skinOwner !== id) { skinOwner = id; state.minecraftSkin = undefined }
+    try {
+      const saved = await json<{ id: string; skin?: PlayerSkin } | null>(skinFile, null)
+      if (skinOwner !== id) return
+      if (saved?.id === id && !state.minecraftSkin) { state.minecraftSkin = saved.skin; send() }
+      const skin = await playerSkin(id)
+      if (skinOwner !== id) return
+      state.minecraftSkin = skin; send()
+      await atomicJson(skinFile, { id, skin })
+    } catch { /* The last known skin or the default head stays when Mojang is unreachable. */ }
+  }
+  async function forgetSkin() {
+    skinOwner = undefined; state.minecraftSkin = undefined
+    await rm(skinFile, { force: true })
+  }
   async function authenticate(interactive: boolean, signal: AbortSignal) {
     if (!microsoft) throw new Error('La connexion Microsoft n’est pas encore configurée pour cette version du launcher.')
     if (interactive) { state.minecraftName = undefined; state.minecraftNeedsLogin = true }
@@ -203,6 +223,7 @@ async function start() {
         void openMicrosoftLogin().catch(error => { if (!signal.aborted && state.deviceCode === code) reportError(error) })
       }, signal, message => { state.deviceCode = undefined; state.deviceCodeExpiresAt = undefined; report(message) })
       state.minecraftName = account.profile.name; state.minecraftNeedsLogin = false
+      void showSkin(account.profile.id)
       return account
     } catch (error) {
       if (error instanceof MinecraftLoginError && error.reconnect) state.minecraftNeedsLogin = true
@@ -242,7 +263,7 @@ async function start() {
     logout: async () => {
       if (state.busy || state.running) throw new Error('Attends la fin de l’opération ou ferme Minecraft.')
       try { if (token) await api('/v1/logout', {}) } catch { /* Local sign-out remains available during outages. */ }
-      await vault.delete('discord'); await microsoft?.logout(); token = undefined
+      await vault.delete('discord'); await microsoft?.logout(); await forgetSkin(); token = undefined
       state.access = 'signed-out'; state.minecraftName = undefined; state.minecraftNeedsLogin = true; state.discordName = undefined; state.release = undefined
       report('Connecte-toi pour accéder à ton launcher.')
     },
@@ -251,7 +272,7 @@ async function start() {
       await authenticate(true, signal)
       reportStatus()
     }),
-    'microsoft-logout': () => exclusive('microsoft', async signal => { await access(signal); await microsoft?.logout(); state.minecraftName = undefined; state.minecraftNeedsLogin = true; report('Compte Minecraft déconnecté.') }),
+    'microsoft-logout': () => exclusive('microsoft', async signal => { await access(signal); await microsoft?.logout(); await forgetSkin(); state.minecraftName = undefined; state.minecraftNeedsLogin = true; report('Compte Minecraft déconnecté.') }),
     'microsoft-open': openMicrosoftLogin,
     'device-copy': () => {
       if (!state.deviceCode || state.access !== 'allowed') throw new Error('Aucun code Microsoft à copier.')
@@ -278,7 +299,7 @@ async function start() {
       child.once('error', () => { releaseProcess(); reportError(new Error('Minecraft n’a pas pu démarrer.')) })
       child.once('exit', (code, exitSignal) => {
         releaseProcess()
-        if (code !== 0 || exitSignal) reportError(new Error('Minecraft s’est fermé avec une erreur. Les journaux sont dans le dossier du jeu.'))
+        if (code !== 0 || exitSignal) { state.crashed = true; reportError(new Error('Minecraft s’est fermé avec une erreur. Les journaux sont dans le dossier du jeu.')) }
         else report('Prêt pour la prochaine aventure.')
         void refresh().catch(reportError)
       })
@@ -322,7 +343,7 @@ async function start() {
   })
 
   function createWindow() {
-    window = new BrowserWindow({ width: 1180, height: 780, minWidth: 900, minHeight: 660, backgroundColor: '#101510', title: 'Fixed By Design', icon: join(app.getAppPath(), 'public/icon.png'), show: false, webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } })
+    window = new BrowserWindow({ width: 1180, height: 780, minWidth: 900, minHeight: 660, backgroundColor: '#0a0047', title: 'Fixed By Design', icon: join(app.getAppPath(), 'public/icon.png'), show: false, webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } })
     window.removeMenu()
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     window.webContents.on('will-navigate', event => event.preventDefault())
@@ -362,7 +383,11 @@ async function start() {
     if (!state.running) await recover(root)
     token = await vault.get('discord')
     const profile = await vault.get('minecraft-profile')
-    if (profile) { state.minecraftName = JSON.parse(profile).name; state.minecraftNeedsLogin = !state.minecraftName }
+    if (profile) {
+      const { id, name } = JSON.parse(profile)
+      state.minecraftName = name; state.minecraftNeedsLogin = !name
+      if (id) void showSkin(id)
+    }
     if (token) { state.access = 'unavailable'; report('Vérification de ton accès…'); await refresh(true, true) }
   } catch (error) { reportError(error) }
   setInterval(() => {

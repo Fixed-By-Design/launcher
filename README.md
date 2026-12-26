@@ -2,6 +2,9 @@
 
 Launcher communautaire Windows x64 et macOS Apple Silicon/Intel pour Fixed SMP. Accès par Discord, authentification Microsoft/Minecraft Java, installation isolée de Java/Fabric et synchronisation du modpack.
 
+> Édité par Fixed By Design. Produit Minecraft non officiel, ni approuvé par Mojang ou Microsoft, ni associé à eux.
+> NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
+
 ## Installer
 
 Télécharger le petit installateur correspondant à son système depuis les [releases](https://github.com/Fixed-By-Design/launcher/releases/latest). Il recherche la dernière release standard compatible au moment de l’installation, puis télécharge et vérifie le launcher complet. Aucun compte GitHub ni jeton n’est nécessaire.
@@ -14,7 +17,7 @@ L’installation ne connecte pas de compte et ne télécharge pas Minecraft. Au 
 
 ## Interface et mémoire
 
-Le compte Minecraft et le bouton « Jouer » sont réunis sur l’accueil, à côté des captures du serveur. Les notes de version se déplient sous la zone de lancement, avec un accès à la publication Modrinth. Les paramètres regroupent mémoire, dossier du jeu, journaux, vérification des fichiers et session Discord. Les actions restent visibles aux petites tailles ; les paramètres sont accessibles au clavier, avec restauration du focus. Le navigateur peut être rouvert pendant une connexion Discord en cours.
+L’accueil est un quai de gare : le train avance de Discord à Fixed SMP au rythme de la connexion et de l’installation, sous les captures du serveur. Le compte Minecraft et le bouton « Jouer » sont réunis sous la voie. Les notes de version et les paramètres s’ouvrent dans un volet à droite, avec un accès à la publication Modrinth. Les paramètres regroupent mémoire, dossier du jeu, journaux, vérification des fichiers et session Discord. Les actions restent visibles aux petites tailles ; les paramètres sont accessibles au clavier, avec restauration du focus. Le navigateur peut être rouvert pendant une connexion Discord en cours.
 
 Les nouveaux profils utilisent **Auto** : moitié de la RAM physique, arrondie au Go inférieur (1 Go = 1 024 Mio), entre 2 et 8 Go. Exemples : 4 Go physiques donnent 2 Go alloués ; 8 donnent 4 ; 12 donnent 6 ; 16 Go et plus donnent 8. La limite manuelle réserve 2 Go au système et plafonne à 16 Go, avec un minimum de 2 Go pour le jeu. Sur une machine de moins de 4 Go, cette réserve n’est donc pas garantie et le jeu peut ne pas être utilisable.
 

@@ -19,13 +19,20 @@ export const releaseSchema = z.object({
 })
 export type PackRelease = z.infer<typeof releaseSchema>
 export type Access = 'signed-out' | 'pending' | 'allowed' | 'denied' | 'unavailable'
+export interface PlayerSkin {
+  image: string
+  slim: boolean
+}
 export interface LauncherState {
   access: Access
   discordName?: string
   minecraftName?: string
+  minecraftSkin?: PlayerSkin
   release?: PackRelease
   installedVersion?: string
   runtimeReady: boolean
+  preparationPaused?: boolean
+  crashed?: boolean
   minecraftNeedsLogin: boolean
   busy: boolean
   operation?: 'discord' | 'microsoft' | 'install' | 'launch'

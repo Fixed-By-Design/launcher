@@ -33,3 +33,18 @@ export function plainReleaseNotes(markdown: string) {
     .replace(/^\s*>\s?/gm, '')
     .replace(/\n{3,}/g, '\n\n').trim()
 }
+
+export interface ReleaseNote {
+  kind: 'heading' | 'item' | 'text'
+  title?: string
+  text: string
+}
+
+export function releaseNotes(markdown: string): ReleaseNote[] {
+  return markdown.replace(/<!--[\s\S]*?-->/g, '').split('\n').map(line => {
+    if (/^\s{0,3}#{1,6}\s/.test(line)) return { kind: 'heading' as const, text: plainReleaseNotes(line) }
+    const item = /^\s*[-*]\s+(?:\*\*(.+?)\*\*[.:]?\s*)?(.*)$/.exec(line)
+    if (!item) return { kind: 'text' as const, text: plainReleaseNotes(line) }
+    return { kind: 'item' as const, title: item[1] && plainReleaseNotes(item[1]), text: plainReleaseNotes(item[2]) }
+  }).filter(note => note.title || note.text)
+}

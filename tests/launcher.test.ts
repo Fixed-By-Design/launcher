@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { sourceModule, until } from './source-fixture.js'
-import { releaseSchema, type LauncherState, type PackRelease } from '../src/shared/contracts.js'
+import { releaseSchema, type LauncherState, type PlayerSkin, type PackRelease } from '../src/shared/contracts.js'
 import { memoryLimits, memorySelection, type MemorySettings } from '../src/shared/presentation.js'
 import { MinecraftLoginError } from '../src/shared/minecraft.js'
 import { requestSignal } from '../src/installer/files.js'
@@ -25,10 +25,10 @@ async function fixture(options: { firstRun?: boolean; noProfile?: boolean; ready
   if (!options.firstRun) files.set(join(root, 'installed.json'), { ...release, minecraft: '26.1.2', fabric: '0.19.2', files: {} })
   const controls = {
     ready: options.ready ?? true, failRuntime: options.failRuntime ?? false,
-    failAuth: false, waitAuth: false, waitRuntime: false, authWaiting: false, runtimeWaiting: false,
+    skinFails: false, skin: { image: 'data:image/png;base64,new', slim: true } as PlayerSkin | undefined, failAuth: false, waitAuth: false, waitRuntime: false, authWaiting: false, runtimeWaiting: false,
     updateFails: true, folderFails: false, settingsFail: false, launchMemory: 0,
     installs: 0, runtimes: 0, logins: 0, launches: 0, updateChecks: 0, updateInstalls: 0,
-    externalUrls: [] as string[], openedPaths: [] as string[],
+    progress: [] as Array<number | undefined>, externalUrls: [] as string[], openedPaths: [] as string[],
     copied: '', closedDialog: false, hidden: false, minimized: false,
   }
   const app = Object.assign(new EventEmitter(), {
@@ -43,7 +43,7 @@ async function fixture(options: { firstRun?: boolean; noProfile?: boolean; ready
   const windows: Window[] = []
   class Window extends EventEmitter {
     webContents = Object.assign(new EventEmitter(), {
-      mainFrame: {}, send() {}, setWindowOpenHandler() {},
+      mainFrame: {}, send(_channel: string, state: LauncherState) { if (state.message === 'pack' || state.message === 'runtime') controls.progress.push(state.progress) }, setWindowOpenHandler() {},
       session: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} },
     })
     constructor() { super(); windows.push(this) }
@@ -108,11 +108,12 @@ async function fixture(options: { firstRun?: boolean; noProfile?: boolean; ready
     },
     '../installer/pack.js': {
       recover: async () => {},
-      installPack: async () => { controls.installs++; const installed = { ...release, minecraft: '26.1.2', fabric: '0.19.2', files: {} }; files.set(join(root, 'installed.json'), installed); return installed },
+      installPack: async (_root: string, _release: unknown, report: (message: string, progress?: number) => void) => { controls.installs++; report('pack'); report('pack', 95); report('pack', 100); const installed = { ...release, minecraft: '26.1.2', fabric: '0.19.2', files: {} }; files.set(join(root, 'installed.json'), installed); return installed },
     },
     '../installer/runtime.js': {
       runtimeReady: async () => controls.ready,
-      installRuntime: async (_root: string, _pack: unknown, _report: unknown, signal: AbortSignal) => {
+      installRuntime: async (_root: string, _pack: unknown, report: (message: string, progress?: number) => void, signal: AbortSignal) => {
+        report('runtime'); report('runtime', 50); report('runtime', 100)
         controls.runtimes++
         if (controls.waitRuntime) { controls.runtimeWaiting = true; await waitForAbort(signal) }
         if (controls.failRuntime) throw new Error('Java temporairement indisponible.')
@@ -122,6 +123,7 @@ async function fixture(options: { firstRun?: boolean; noProfile?: boolean; ready
     },
     './microsoft.js': { MinecraftAccount },
     './vault.js': { Vault },
+    './skin.js': { playerSkin: async () => { if (controls.skinFails) throw new Error('offline'); return controls.skin } },
   }, {
     fetch: async (input: string | URL) => {
       const path = new URL(input).pathname
@@ -198,6 +200,7 @@ test('cancelling preparation is durable and does not restart on refresh', async 
   assert.equal((await f.state()).runtimeReady, false)
   assert.match((await f.state()).message, /annulée/)
   assert.equal((f.files.get(settingsFile) as { preparationPaused: boolean }).preparationPaused, true)
+  assert.equal((await f.state()).preparationPaused, true)
   await f.call('refresh')
   assert.equal(f.controls.runtimes, 1)
 })
@@ -325,6 +328,44 @@ test('updater errors are retryable and applying updates is blocked while a game 
   assert.equal(f.controls.updateInstalls, 1)
 })
 
+
+test('a crash is remembered until the next launch, a normal exit is not', async () => {
+  const f = await fixture()
+  await f.call('play')
+  f.child.emit('exit', 0, null)
+  assert.ok(!(await f.state()).crashed)
+  await f.call('play')
+  f.child.emit('exit', 1, null)
+  assert.equal((await f.state()).crashed, true)
+  await f.call('play')
+  assert.equal((await f.state()).crashed, false)
+})
+
+test('the player skin is refreshed, kept offline and removed with the account', async () => {
+  const f = await fixture()
+  const saved = () => f.files.get(join('/in-memory-launcher-fixture/game', 'skin.json')) as { id: string; skin?: PlayerSkin } | undefined
+  await f.call('install')
+  await until(() => !!saved())
+  assert.deepEqual((await f.state()).minecraftSkin, f.controls.skin)
+  assert.deepEqual(saved(), { id: 'a'.repeat(32), skin: f.controls.skin })
+  const known = f.controls.skin
+  f.controls.skinFails = true
+  await f.call('install')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual((await f.state()).minecraftSkin, known)
+  f.controls.skinFails = false; f.controls.skin = undefined
+  await f.call('install')
+  await until(() => !saved()?.skin)
+  assert.equal((await f.state()).minecraftSkin, undefined)
+  await f.call('microsoft-logout')
+  assert.equal(saved(), undefined)
+})
+
+test('preparation progress is one journey from the modpack to the game', async () => {
+  const f = await fixture()
+  await f.call('install')
+  assert.deepEqual(f.controls.progress, [undefined, 47.5, 50, undefined, 75, 100])
+})
 
 test('maintenance opens only the game logs and the validated Modrinth publication', async () => {
   const f = await fixture()
