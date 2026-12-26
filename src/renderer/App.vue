@@ -109,9 +109,10 @@ watch(() => state.value.deviceCode, async code => {
         </button>
       </div>
     </header>
-    <aside v-if="state.update === 'error' || state.update === 'available' || state.update === 'ready'" class="update-banner" :class="{ 'is-error': state.update === 'error' }" aria-label="Mise à jour du launcher">
-      <p role="status">{{ state.update === 'error' ? state.updateMessage || 'Mise à jour du launcher indisponible.' : state.update === 'ready' ? (state.running ? 'Mise à jour prête. Ferme Minecraft pour redémarrer le launcher.' : state.busy ? 'Mise à jour prête. Attends la fin de l’opération.' : 'Une mise à jour du launcher est prête.') : 'Téléchargement de la mise à jour du launcher…' }}</p>
+    <aside v-if="state.update === 'error' || state.update === 'manual' || state.update === 'available' || state.update === 'ready'" class="update-banner" :class="{ 'is-error': state.update === 'error' || state.update === 'manual' }" aria-label="Mise à jour du launcher">
+      <p role="status">{{ state.update === 'error' || state.update === 'manual' ? state.updateMessage || 'Mise à jour du launcher indisponible.' : state.update === 'ready' ? (state.running ? 'Mise à jour prête. Ferme Minecraft pour redémarrer le launcher.' : state.busy ? 'Mise à jour prête. Attends la fin de l’opération.' : 'Une mise à jour du launcher est prête.') : 'Téléchargement de la mise à jour du launcher…' }}</p>
       <button v-if="state.update === 'error'" class="text-button" :disabled="!api" @click="api && act(() => api.checkUpdate())">Réessayer</button>
+      <button v-if="state.update === 'manual'" class="secondary" :disabled="!api" @click="api && act(() => api.downloadUpdate())">Télécharger</button>
       <button v-if="state.update === 'ready'" class="secondary" :disabled="!api || disabled" @click="api && act(() => api.applyUpdate())">Redémarrer pour mettre à jour</button>
     </aside>
 

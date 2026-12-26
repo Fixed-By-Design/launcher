@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('launcher', {
   openReleaseNotes: invoke('openReleaseNotes'),
   applyUpdate: invoke('applyUpdate'),
   checkUpdate: invoke('checkUpdate'),
+  downloadUpdate: invoke('downloadUpdate'),
   onState: callback => {
     const listener = (_event, state) => callback(state)
     ipcRenderer.on('ui-test:state', listener)

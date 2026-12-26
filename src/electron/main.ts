@@ -209,17 +209,22 @@ async function start() {
       throw error
     }
   }
+  // Once a new version has been found, trying again downloads and refuses the same file: offer the installer instead.
+  function updateFailed(message: string) {
+    const found = state.update === 'available' || state.update === 'ready' || state.update === 'manual'
+    state.update = found ? 'manual' : 'error'
+    state.updateMessage = found ? 'La nouvelle version du launcher ne s’installe pas toute seule.' : message
+  }
   async function checkUpdate() {
     if (checkingUpdate) return checkingUpdate
-    if (state.update === 'ready' || state.update === 'available') return
+    if (state.update === 'ready' || state.update === 'available' || state.update === 'manual') return
     checkingUpdate = (async () => {
       state.update = 'checking'; state.updateMessage = undefined; send()
       try {
         if (!app.isPackaged) throw new Error('La vérification des mises à jour est disponible dans la version distribuée du launcher.')
         await autoUpdater.checkForUpdates()
       } catch (error) {
-        state.update = 'error'
-        state.updateMessage = app.isPackaged ? 'Impossible de vérifier ou télécharger la mise à jour du launcher. Réessaie dans un instant.' : error instanceof Error ? error.message : 'Mise à jour indisponible.'
+        updateFailed(app.isPackaged ? 'Impossible de vérifier la mise à jour du launcher. Réessaie dans un instant.' : error instanceof Error ? error.message : 'Mise à jour indisponible.')
       } finally { state.updateCheckedAt = new Date().toISOString(); send() }
     })()
     try { await checkingUpdate } finally { checkingUpdate = undefined }
@@ -309,6 +314,7 @@ async function start() {
     },
     update: async () => { if (state.busy || state.running) throw new Error('Ferme Minecraft avant de mettre à jour le launcher.'); if (state.update === 'ready') updater.autoUpdater.quitAndInstall() },
     'check-update': checkUpdate,
+    'download-update': () => shell.openExternal('https://github.com/Fixed-By-Design/launcher/releases/latest'),
   }
   for (const [name, action] of Object.entries(actions)) ipcMain.handle('launcher:' + name, async (event, ...args) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('Accès refusé.')
@@ -345,7 +351,7 @@ async function start() {
   autoUpdater.on('update-available', () => { state.update = 'available'; send() })
   autoUpdater.on('update-not-available', () => { state.update = 'current'; send() })
   autoUpdater.on('update-downloaded', () => { state.update = 'ready'; send() })
-  autoUpdater.on('error', () => { state.update = 'error'; state.updateMessage = 'Impossible de vérifier ou télécharger la mise à jour du launcher. Réessaie dans un instant.'; send() })
+  autoUpdater.on('error', () => { updateFailed('Impossible de vérifier la mise à jour du launcher. Réessaie dans un instant.'); send() })
   if (app.isPackaged) void checkUpdate()
   try {
     const previousGame = await json<{ pid: number } | null>(join(root, 'game-process.json'), null)
