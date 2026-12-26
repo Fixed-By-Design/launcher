@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { sourceModule, until } from './source-fixture.js'
-import { releaseSchema, type LauncherState, type PackRelease } from '../src/shared/contracts.js'
+import { releaseSchema, type LauncherState, type PlayerSkin, type PackRelease } from '../src/shared/contracts.js'
 import { memoryLimits, memorySelection, type MemorySettings } from '../src/shared/presentation.js'
 import { MinecraftLoginError } from '../src/shared/minecraft.js'
 import { requestSignal } from '../src/installer/files.js'
@@ -25,7 +25,7 @@ async function fixture(options: { firstRun?: boolean; noProfile?: boolean; ready
   if (!options.firstRun) files.set(join(root, 'installed.json'), { ...release, minecraft: '26.1.2', fabric: '0.19.2', files: {} })
   const controls = {
     ready: options.ready ?? true, failRuntime: options.failRuntime ?? false,
-    failAuth: false, waitAuth: false, waitRuntime: false, authWaiting: false, runtimeWaiting: false,
+    skinFails: false, skin: { image: 'data:image/png;base64,new', hasHat: true } as PlayerSkin | undefined, failAuth: false, waitAuth: false, waitRuntime: false, authWaiting: false, runtimeWaiting: false,
     updateFails: true, folderFails: false, settingsFail: false, launchMemory: 0,
     installs: 0, runtimes: 0, logins: 0, launches: 0, updateChecks: 0, updateInstalls: 0,
     progress: [] as Array<number | undefined>, externalUrls: [] as string[], openedPaths: [] as string[],
@@ -123,6 +123,7 @@ async function fixture(options: { firstRun?: boolean; noProfile?: boolean; ready
     },
     './microsoft.js': { MinecraftAccount },
     './vault.js': { Vault },
+    './skin.js': { playerSkin: async () => { if (controls.skinFails) throw new Error('offline'); return controls.skin } },
   }, {
     fetch: async (input: string | URL) => {
       const path = new URL(input).pathname
@@ -338,6 +339,26 @@ test('a crash is remembered until the next launch, a normal exit is not', async 
   assert.equal((await f.state()).crashed, true)
   await f.call('play')
   assert.equal((await f.state()).crashed, false)
+})
+
+test('the player skin is refreshed, kept offline and removed with the account', async () => {
+  const f = await fixture()
+  const saved = () => f.files.get('/in-memory-launcher-fixture/game/skin.json') as { id: string; skin?: PlayerSkin } | undefined
+  await f.call('install')
+  await until(() => !!saved())
+  assert.deepEqual((await f.state()).minecraftSkin, f.controls.skin)
+  assert.deepEqual(saved(), { id: 'a'.repeat(32), skin: f.controls.skin })
+  const known = f.controls.skin
+  f.controls.skinFails = true
+  await f.call('install')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual((await f.state()).minecraftSkin, known)
+  f.controls.skinFails = false; f.controls.skin = undefined
+  await f.call('install')
+  await until(() => !saved()?.skin)
+  assert.equal((await f.state()).minecraftSkin, undefined)
+  await f.call('microsoft-logout')
+  assert.equal(saved(), undefined)
 })
 
 test('preparation progress is one journey from the modpack to the game', async () => {

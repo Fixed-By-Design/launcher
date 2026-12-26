@@ -74,8 +74,8 @@ h1 img { display: block; width: 280px; margin-left: -3px; }
 .secondary:disabled, .text-button:disabled { color: var(--muted); }
 .links { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .hint { font-size: 13px; line-height: 20px; color: var(--muted); }
-.account { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--navy-raised); }
-.account img { border-radius: 4px; image-rendering: pixelated; }
+.account { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--navy-raised); }
+.account .head { flex-shrink: 0; width: 40px; height: 40px; border-radius: 4px; background: url('/station/head.webp') 0 / 40px; image-rendering: pixelated; }
 .account div { flex: 1; min-width: 0; }
 .account span { display: block; font-size: 12px; line-height: 16px; color: var(--muted); }
 .account .is-error { color: var(--problem); }

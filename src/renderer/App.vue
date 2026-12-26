@@ -40,6 +40,12 @@ const disabled = computed(() => state.value.busy || state.value.running)
 const needsMicrosoft = computed(() => state.value.minecraftNeedsLogin || !state.value.minecraftName)
 const screen = computed(() => screenOf(state.value))
 const arrived = computed(() => screen.value === 'ready' || screen.value === 'playing')
+const head = computed(() => {
+  const skin = state.value.minecraftSkin
+  if (!skin) return undefined
+  const face = `url(${skin.image}) -40px -40px / 320px`
+  return { background: skin.hasHat ? `url(${skin.image}) -200px -40px / 320px, ${face}` : face }
+})
 const showsAccount = computed(() => ['expired', 'checking', 'unreachable', 'install', 'installing', 'paused', 'ready', 'playing'].includes(screen.value))
 const error = computed(() => failure.value || (state.value.messageType === 'error' && !['unavailable', 'expired', 'crashed'].includes(screen.value) ? state.value.message : ''))
 const journey = computed(() => {
@@ -174,7 +180,7 @@ watch(() => state.value.deviceCode, async code => {
 
       <section class="actions" aria-label="Lancement du jeu">
         <div v-if="showsAccount" class="account">
-          <img src="/station/head.webp" width="36" height="36" alt="">
+          <span class="head" :style="head"></span>
           <div><span :class="{ 'is-error': screen === 'expired' }">{{ screen === 'expired' ? 'Session Microsoft expirée' : 'Compte Minecraft' }}</span><strong>{{ state.minecraftName }}</strong></div>
           <button v-if="!disabled" class="text-button" :disabled="!state.microsoftConfigured" aria-label="Choisir un autre compte Minecraft" @click="act(() => api.microsoftLogin())">Changer</button>
         </div>
