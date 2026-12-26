@@ -343,7 +343,7 @@ test('a crash is remembered until the next launch, a normal exit is not', async 
 
 test('the player skin is refreshed, kept offline and removed with the account', async () => {
   const f = await fixture()
-  const saved = () => f.files.get('/in-memory-launcher-fixture/game/skin.json') as { id: string; skin?: PlayerSkin } | undefined
+  const saved = () => f.files.get(join('/in-memory-launcher-fixture/game', 'skin.json')) as { id: string; skin?: PlayerSkin } | undefined
   await f.call('install')
   await until(() => !!saved())
   assert.deepEqual((await f.state()).minecraftSkin, f.controls.skin)
