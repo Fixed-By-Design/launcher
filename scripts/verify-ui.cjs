@@ -45,6 +45,7 @@ ipcMain.handle('ui-test:action', (_event, name, args) => {
   if (name === 'cancelOperation') { state.busy = false; state.cancellable = false; state.deviceCode = undefined; state.operation = undefined; state.message = 'Connexion annulée.'; emit() }
 })
 
+const reduceMotion = value => window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: value ? 'reduce' : 'no-preference' }] })
 async function capture(name, next) {
   if (next) { state = { ...base, ...next }; emit() }
   await delay(100)
@@ -110,6 +111,8 @@ app.whenReady().then(async () => {
   })
   window.webContents.on('console-message', event => { if (event.level === 'error') errors.push(event.message) })
   await window.loadFile(join(renderer, 'index.html'))
+  window.webContents.debugger.attach('1.3')
+  await reduceMotion(false)
   await resize(1180, 748)
   await delay(400)
   const first = await capture('01-first-start')
@@ -295,6 +298,9 @@ app.whenReady().then(async () => {
   assert.ok(train.left >= train.width, 'The train must leave the window while the game runs')
   const visitWhile = hidden => evaluate(`Object.defineProperty(document, 'hidden', { value: ${hidden}, configurable: true }); visit(); document.querySelector('.track .train').getAnimations().length`)
   assert.equal(await visitWhile(true), 0, 'The train must not run in a hidden window')
+  await reduceMotion(true)
+  assert.equal(await visitWhile(false), 0, 'The train must stay away when the system reduces motion')
+  await reduceMotion(false)
   assert.equal(await visitWhile(false), 1)
   await evaluate(`window.setTimeout = realTimeout; true`)
   await evaluate(`{ const [visit] = document.querySelector('.track .train').getAnimations(); visit.pause(); visit.currentTime = 4500; true }`)
@@ -303,9 +309,15 @@ app.whenReady().then(async () => {
   if (output) await writeFile(join(output, '17-visit.png'), (await window.webContents.capturePage()).toPNG())
   await evaluate(`document.querySelector('.track .train').getAnimations().forEach(visit => visit.finish())`)
   state = { ...base, ...ready }; emit()
-  await delay(60)
+  const holdArrival = `(() => {
+    const arrival = document.querySelector('.track .train').getAnimations().find(animation => !(animation instanceof CSSTransition))
+    if (!arrival) return false
+    arrival.pause(); arrival.currentTime = 0
+    return true
+  })()`
+  for (let attempt = 0; attempt < 40 && !(await evaluate(holdArrival)); attempt++) await delay(50)
   train = await trainBox()
-  assert.ok(train.right < train.width / 2, 'The train must come back from the left when the game closes')
+  assert.ok(train.right <= 1, 'The train must come back from the left when the game closes')
   await capture('17-back', ready)
   train = await trainBox()
   assert.ok(Math.abs(train.right / train.width - .63) < .01, 'The train must stop at the platform')
