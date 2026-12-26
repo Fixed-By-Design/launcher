@@ -7,13 +7,8 @@ import { sourceModule } from './source-fixture.js'
 
 const texture = 'http://textures.minecraft.net/texture/abc'
 const encoded = (textures: object) => ({ properties: [{ name: 'textures', value: Buffer.from(JSON.stringify({ textures })).toString('base64') }] })
-function png(height: number) {
-  const image = Buffer.alloc(33)
-  Buffer.from('89504e470d0a1a0a', 'hex').copy(image)
-  image.writeUInt32BE(64, 16); image.writeUInt32BE(height, 20)
-  return image
-}
-function skinFrom(profile: Response, image = png(64)) {
+const png = Buffer.from('89504e470d0a1a0a00', 'hex')
+function skinFrom(profile: Response, image: Buffer = png) {
   const requested: string[] = []
   const { playerSkin } = sourceModule<{ playerSkin: typeof PlayerSkinSource }>(new URL('../src/electron/skin.ts', import.meta.url), {
     zod: { z }, '../installer/files.js': { requestSignal },
@@ -23,13 +18,14 @@ function skinFrom(profile: Response, image = png(64)) {
 
 test('a player skin is downloaded over HTTPS from the texture server', async () => {
   const { skin, requested } = skinFrom(Response.json(encoded({ SKIN: { url: texture } })))
-  assert.equal((await skin)?.hasHat, true)
+  assert.equal((await skin)?.slim, false)
   assert.match((await skin)!.image, /^data:image\/png;base64,/)
   assert.deepEqual(requested, ['https://sessionserver.mojang.com/session/minecraft/profile/' + 'a'.repeat(32), 'https://textures.minecraft.net/texture/abc'])
 })
 
-test('a legacy skin has no second layer', async () => {
-  assert.equal((await skinFrom(Response.json(encoded({ SKIN: { url: texture } })), png(32)).skin)?.hasHat, false)
+test('the arm width follows the player model', async () => {
+  const slim = { SKIN: { url: texture, metadata: { model: 'slim' } } }
+  assert.equal((await skinFrom(Response.json(encoded(slim))).skin)?.slim, true)
 })
 
 test('a player without a custom skin keeps the default head', async () => {

@@ -46,7 +46,10 @@ svg { flex-shrink: 0; }
 .rail.after-gap { left: calc((var(--train) + 10) * 1%); }
 .rail.torn { left: calc((var(--train) + 5.5) * 1%); right: auto; bottom: -10px; width: calc(var(--block) * .62); transform: rotate(-24deg); }
 .banner { position: absolute; bottom: calc(var(--rail) * .55); width: calc(var(--block) * .87); transform: translateX(-50%); }
-.train { position: absolute; left: 0; bottom: 0; width: calc(var(--block) * 4.468); aspect-ratio: 1193 / 638; transform: translateX(calc(var(--train) * 1vw - 100%)); transition: transform .9s var(--ease); }
+.train { position: relative; aspect-ratio: 1193 / 638; }
+.train img { display: block; width: 100%; }
+.train .rider { position: absolute; left: 42.4979%; top: 31.9749%; width: 18.2733%; }
+.track .train { position: absolute; left: 0; bottom: 0; width: calc(var(--block) * 4.468); transform: translateX(calc(var(--train) * 1vw - 100%)); transition: transform .9s var(--ease); }
 .stops { position: absolute; inset: calc(100% + 12px) 0 auto; height: 16px; padding: 0; list-style: none; font-size: 13px; line-height: 16px; }
 .stops li { position: absolute; transform: translateX(-50%); white-space: nowrap; color: var(--muted); }
 .stops li:last-child { transform: translateX(-62%); }
@@ -75,7 +78,7 @@ h1 img { display: block; width: 280px; margin-left: -3px; }
 .links { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .hint { font-size: 13px; line-height: 20px; color: var(--muted); }
 .account { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--navy-raised); }
-.account .head { flex-shrink: 0; width: 40px; height: 40px; border-radius: 4px; background: url('/station/head.webp') 0 / 40px; image-rendering: pixelated; }
+.account .head { border-radius: 4px; image-rendering: pixelated; }
 .account div { flex: 1; min-width: 0; }
 .account span { display: block; font-size: 12px; line-height: 16px; color: var(--muted); }
 .account .is-error { color: var(--problem); }
@@ -109,7 +112,7 @@ select:disabled { color: var(--muted); opacity: 1; }
 .maintenance-actions svg { color: var(--muted); }
 .drawer section > .secondary { margin-top: 12px; }
 .notes-train { margin: 20px -32px 0; padding: 0 28px; background: url('/station/rail-polished.webp') 0 100% / 125px 21px repeat-x; }
-.notes-train img { display: block; width: 280px; }
+.notes-train .train { width: 280px; }
 .notes-body { flex: 1; margin-bottom: 16px; font-size: 14px; line-height: 22px; color: var(--toned); overflow-wrap: anywhere; }
 .notes-body h3 { margin-top: 24px; }
 .notes-body h4 { margin-top: 16px; font-size: 14px; line-height: 22px; font-weight: 500; color: var(--gold-light); }

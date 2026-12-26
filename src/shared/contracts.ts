@@ -21,7 +21,7 @@ export type PackRelease = z.infer<typeof releaseSchema>
 export type Access = 'signed-out' | 'pending' | 'allowed' | 'denied' | 'unavailable'
 export interface PlayerSkin {
   image: string
-  hasHat: boolean
+  slim: boolean
 }
 export interface LauncherState {
   access: Access

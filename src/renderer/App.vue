@@ -4,7 +4,9 @@ import type { LauncherState } from '../shared/contracts'
 import { memoryOptions, releaseNotes } from '../shared/presentation'
 import { journeyOf, screenOf, type Screen } from '../shared/screen'
 import Icon from './Icon.vue'
+import { playerImages, type PlayerImages } from './player'
 import Track from './Track.vue'
+import Train from './Train.vue'
 const api = window.launcher!
 const state = ref<LauncherState>({ access: 'signed-out', busy: false, cancellable: false, running: false, runtimeReady: false, minecraftNeedsLogin: true, message: api ? 'Chargement…' : 'Ouvre l’application pour te connecter.', messageType: 'info', memoryMode: 'auto', memoryMb: 4096, maxMemoryMb: 4096, recommendedMemoryMb: 4096, launcherVersion: '0.1.0', update: 'idle', microsoftConfigured: false })
 const settings = ref(false)
@@ -40,11 +42,11 @@ const disabled = computed(() => state.value.busy || state.value.running)
 const needsMicrosoft = computed(() => state.value.minecraftNeedsLogin || !state.value.minecraftName)
 const screen = computed(() => screenOf(state.value))
 const arrived = computed(() => screen.value === 'ready' || screen.value === 'playing')
-const head = computed(() => {
+const player = ref<PlayerImages>()
+watch(() => state.value.minecraftSkin?.image, async image => {
   const skin = state.value.minecraftSkin
-  if (!skin) return undefined
-  const face = `url(${skin.image}) -40px -40px / 320px`
-  return { background: skin.hasHat ? `url(${skin.image}) -200px -40px / 320px, ${face}` : face }
+  const images = skin && await playerImages(skin).catch(() => undefined)
+  if (state.value.minecraftSkin?.image === image) player.value = images
 })
 const showsAccount = computed(() => ['expired', 'checking', 'unreachable', 'install', 'installing', 'paused', 'ready', 'playing'].includes(screen.value))
 const error = computed(() => failure.value || (state.value.messageType === 'error' && !['unavailable', 'expired', 'crashed'].includes(screen.value) ? state.value.message : ''))
@@ -162,7 +164,7 @@ watch(() => state.value.deviceCode, async code => {
         <button aria-label="Photo précédente" @click="turnScene(-1)"><Icon name="previous" /></button>
         <button aria-label="Photo suivante" @click="turnScene(1)"><Icon name="next" /></button>
       </div>
-      <Track :journey="journey" />
+      <Track :journey="journey" :rider="player?.rider" />
     </section>
 
     <main class="platform" :class="'on-' + screen">
@@ -180,7 +182,7 @@ watch(() => state.value.deviceCode, async code => {
 
       <section class="actions" aria-label="Lancement du jeu">
         <div v-if="showsAccount" class="account">
-          <span class="head" :style="head"></span>
+          <img class="head" :src="player?.head ?? './station/head.webp'" width="40" height="40" alt="">
           <div><span :class="{ 'is-error': screen === 'expired' }">{{ screen === 'expired' ? 'Session Microsoft expirée' : 'Compte Minecraft' }}</span><strong>{{ state.minecraftName }}</strong></div>
           <button v-if="!disabled" class="text-button" :disabled="!state.microsoftConfigured" aria-label="Choisir un autre compte Minecraft" @click="act(() => api.microsoftLogin())">Changer</button>
         </div>
@@ -236,7 +238,7 @@ watch(() => state.value.deviceCode, async code => {
       <div class="drawer-body">
         <header><h2 id="notes-title">Nouveautés</h2><button class="icon-button" aria-label="Fermer" @click="notesDialog?.close()"><Icon name="close" /></button></header>
         <p class="hint">Modpack {{ state.release?.version }}, {{ releaseDate }}</p>
-        <div class="notes-train"><img src="/station/train.webp" alt=""></div>
+        <div class="notes-train"><Train :rider="player?.rider" /></div>
         <div class="notes-body" tabindex="0" role="region" aria-label="Notes de version">
           <template v-for="(note, index) in notes" :key="index">
             <h3 v-if="note.kind === 'heading'">{{ note.text }}</h3>

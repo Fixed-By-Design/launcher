@@ -82,21 +82,23 @@ async function capture(name, next) {
   return snapshot
 }
 
-const colors = { face: [0, 160, 0, 255], hat: [200, 0, 0, 255], clear: [0, 0, 0, 0] }
+const colors = { green: [0, 160, 0, 255], blue: [200, 0, 0, 255], clear: [0, 0, 0, 0] }
 function testSkin(height) {
   const pixels = Buffer.alloc(64 * height * 4)
-  for (let y = 8; y < 16; y++) for (let x = 0; x < 64; x++) {
-    const color = x >= 8 && x < 16 ? colors.face : x >= 40 && x < 48 && (height === 32 || y < 12) ? colors.hat : colors.clear
-    pixels.set(color, (y * 64 + x) * 4)
+  for (let y = 0; y < height; y++) for (let x = 0; x < 64; x++) {
+    const hat = x >= 32 && y < 16
+    const painted = height === 32 || (x >= 40 && x < 48 && y >= 8 && y < 12)
+    pixels.set(!hat ? colors.green : painted ? colors.blue : colors.clear, (y * 64 + x) * 4)
   }
-  return { image: nativeImage.createFromBitmap(pixels, { width: 64, height }).toDataURL(), hasHat: height === 64 }
+  return { image: nativeImage.createFromBitmap(pixels, { width: 64, height }).toDataURL(), slim: false }
 }
-async function headColors() {
-  const box = await evaluate(`(() => { const r = document.querySelector('.head').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })()`)
-  const image = (await window.webContents.capturePage(box)).resize({ width: 8, height: 8 })
-  const at = y => { const [b, g, r] = image.toBitmap().subarray((y * 8 + 4) * 4); return r > 120 && g < 80 ? 'red' : g > 80 && r < 80 ? 'green' : b > 120 ? 'blue' : 'other' }
-  return [at(1), at(6)]
-}
+const colorAt = (selector, x, y) => evaluate(`(() => {
+  const image = document.querySelector('${selector}')
+  const context = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight }).getContext('2d')
+  context.drawImage(image, 0, 0)
+  const [red, green, blue, alpha] = context.getImageData(${x}, ${y}, 1, 1).data
+  return !alpha ? 'clear' : green > 60 && !red && !blue ? 'green' : blue > 60 && !red && !green ? 'blue' : 'other'
+})()`)
 
 app.whenReady().then(async () => {
   if (output) await mkdir(output, { recursive: true })
@@ -163,11 +165,30 @@ app.whenReady().then(async () => {
   assert.equal(await evaluate(`document.activeElement.className`), 'icon-button')
 
   await capture('03-modern-skin', { ...ready, minecraftSkin: testSkin(64) })
-  assert.deepEqual(await headColors(), ['blue', 'green'], 'The hat must cover the face only where it is painted')
+  assert.equal(await colorAt('.head', 4, 1), 'blue', 'The hat must cover the face where it is painted')
+  assert.equal(await colorAt('.head', 4, 6), 'green', 'The face must show where the hat is not painted')
+  assert.equal(await colorAt('.track .rider', 60, 100), 'green', 'The passenger must wear the skin of the player')
+  assert.equal(await colorAt('.track .rider', 2, 2), 'clear')
+  assert.equal(await evaluate(`document.querySelectorAll('.rider').length`), 2)
+  const relief = nativeImage.createFromPath(join(__dirname, '../tests/fixtures/relief-skin.png'))
+  await capture('03-relief-skin', { ...ready, minecraftSkin: { image: relief.toDataURL(), slim: true } })
+  const drawn = nativeImage.createFromDataURL(await evaluate(`document.querySelector('.track .rider').src`)).toBitmap()
+  const photographed = nativeImage.createFromPath(join(__dirname, '../tests/fixtures/relief-in-game.png')).toBitmap()
+  let passenger = 0, different = 0
+  for (let pixel = 0; pixel < drawn.length; pixel += 4) {
+    if (drawn[pixel + 3] < 255) continue
+    passenger++
+    if ([0, 1, 2].some(channel => Math.abs(drawn[pixel + channel] - photographed[pixel + channel]) > 3)) different++
+  }
+  assert.ok(passenger > 35000, 'The passenger must be drawn with its relief')
+  assert.equal(different, 0, 'A skin with a pierced second layer must match the same skin photographed in game')
   await capture('03-legacy-skin', { ...ready, minecraftSkin: testSkin(32) })
-  assert.deepEqual(await headColors(), ['green', 'green'], 'A legacy skin must not show its opaque second layer')
+  assert.equal(await colorAt('.head', 4, 1), 'green', 'A legacy skin must not show its opaque second layer')
+  assert.equal(await colorAt('.track .rider', 60, 100), 'green')
   await resize(900, 632)
   await capture('04-minimum-ready', ready)
+  assert.equal(await evaluate(`document.querySelectorAll('.rider').length`), 0)
+  assert.match(await evaluate(`document.querySelector('.track .train img').src`), /train\.webp/)
   await capture('04-minimum-first-install', { ...ready, runtimeReady: false, installedVersion: undefined, message: 'Minecraft, Java et le modpack seront installés avant de jouer.' })
   await capture('04-minimum-onboarding', { ...member, message: 'Connecte ton compte Minecraft Java.' })
   await capture('04-minimum-connecting', { ...member, busy: true, cancellable: true, operation: 'microsoft', message: 'Connexion à Microsoft…' })

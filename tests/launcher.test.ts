@@ -25,7 +25,7 @@ async function fixture(options: { firstRun?: boolean; noProfile?: boolean; ready
   if (!options.firstRun) files.set(join(root, 'installed.json'), { ...release, minecraft: '26.1.2', fabric: '0.19.2', files: {} })
   const controls = {
     ready: options.ready ?? true, failRuntime: options.failRuntime ?? false,
-    skinFails: false, skin: { image: 'data:image/png;base64,new', hasHat: true } as PlayerSkin | undefined, failAuth: false, waitAuth: false, waitRuntime: false, authWaiting: false, runtimeWaiting: false,
+    skinFails: false, skin: { image: 'data:image/png;base64,new', slim: true } as PlayerSkin | undefined, failAuth: false, waitAuth: false, waitRuntime: false, authWaiting: false, runtimeWaiting: false,
     updateFails: true, folderFails: false, settingsFail: false, launchMemory: 0,
     installs: 0, runtimes: 0, logins: 0, launches: 0, updateChecks: 0, updateInstalls: 0,
     progress: [] as Array<number | undefined>, externalUrls: [] as string[], openedPaths: [] as string[],
