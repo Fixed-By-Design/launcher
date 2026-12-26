@@ -64,7 +64,7 @@ async function capture(name, next) {
       device:bounds('.device-code'),settings:bounds('dialog[open]'),update:bounds('.update-banner'),
       play:bounds('.play'),gallery:bounds('.photo-gallery'),copy:bounds('.platform'),title:bounds('h1'),cancel:bounds('.cancel-operation'),footer:bounds('footer'),
       train:document.querySelector('.track').style.getPropertyValue('--train'),
-      clipped:[...document.querySelectorAll('button, h1, .text, .error, .hint, .progress, .stops li')].filter(e=>e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e=>e.textContent.trim()),
+      clipped:[...document.querySelectorAll('button, h1, .text, .error, .hint, .progress, .stops li, .disclaimer')].filter(e=>e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e=>e.textContent.trim()),
       small:[...document.querySelectorAll('button, select')].filter(e=>e.offsetParent && e.getBoundingClientRect().height < 44).map(e=>e.textContent.trim()),
       text:document.body.innerText,
       missingImages:[...document.images].filter(e=>!e.complete || !e.naturalWidth).map(e=>e.src)
@@ -76,6 +76,7 @@ async function capture(name, next) {
   if (snapshot.cancel) assert.ok(snapshot.cancel.top >= 0 && snapshot.cancel.bottom <= snapshot.height, name + ': cancellation must be visible')
   assert.ok(snapshot.title.top >= snapshot.gallery.bottom, name + ': the scene and main content must not overlap')
   assert.ok(snapshot.footer.bottom <= snapshot.height, name + ': the whole window must be visible without scrolling')
+  assert.match(snapshot.text, /non officiel, ni approuvé par Mojang ou Microsoft/, name + ': the unofficial notice must stay visible')
   assert.deepEqual(snapshot.clipped, [], name + ': clipped text')
   assert.deepEqual(snapshot.small, [], name + ': targets under 44 px')
   evidence.push({ name, ...snapshot })

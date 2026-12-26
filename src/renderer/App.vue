@@ -74,7 +74,7 @@ const views: Record<Screen, () => View> = {
     : { title: 'Prêt à installer', text: `Minecraft, Java et le modpack ${state.value.release?.version} s’installent ensemble, dans un dossier à part.`, label: 'Installer et jouer', run: () => api.play() },
   installing: () => ({ title: (percent.value ?? 0) < 90 ? 'En route' : 'Presque arrivé', label: state.value.cancellable ? undefined : 'Ne ferme pas le launcher' }),
   paused: () => ({ title: 'Installation en pause', text: 'Les fichiers déjà téléchargés sont gardés.', label: 'Reprendre et jouer', run: () => api.play() }),
-  ready: () => ({ title: 'Minecraft Fixed Edition', text: 'Fixed SMP, un monde à construire ensemble', label: 'Jouer', run: () => api.play() }),
+  ready: () => ({ title: 'Fixed SMP', text: 'Un monde à construire ensemble', label: 'Jouer', run: () => api.play() }),
   playing: () => ({ title: 'Bonne partie', text: 'Le launcher t’attend ici. Ferme Minecraft pour revenir au quai.', label: 'Minecraft est ouvert' }),
   crashed: () => ({ title: 'Minecraft s’est arrêté', text: 'Les journaux disent pourquoi. Tu peux aussi relancer tout de suite.', label: 'Relancer Minecraft', run: () => api.play() }),
 }
@@ -204,6 +204,7 @@ watch(() => state.value.deviceCode, async code => {
 
     <footer>
       <span>Launcher {{ state.launcherVersion }}</span>
+      <p class="disclaimer">Édité par Fixed By Design. Produit Minecraft non officiel, ni approuvé par Mojang ou Microsoft, ni associé à eux.</p>
       <span v-if="state.update === 'checking' || state.update === 'current'" role="status" :title="lastUpdateCheck ? 'Dernière vérification : ' + lastUpdateCheck : undefined">{{ state.update === 'checking' ? 'Vérification…' : 'Launcher à jour' }}</span>
       <button v-if="state.update === 'idle' || state.update === 'current'" class="text-button" :disabled="!api" @click="act(() => api.checkUpdate())">Vérifier les mises à jour</button>
     </footer>

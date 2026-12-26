@@ -60,7 +60,7 @@ svg { flex-shrink: 0; }
 
 .platform { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); align-items: center; gap: 24px 64px; padding: 40px var(--edge) 0; }
 h1 { font-size: 40px; line-height: 44px; font-weight: 600; letter-spacing: -.02em; color: #fff; text-wrap: balance; }
-h1 img { display: block; width: 280px; margin-left: -3px; }
+h1 img { display: block; width: 280px; }
 .text, .error { max-width: 52ch; margin-top: 12px; color: var(--toned); text-wrap: pretty; overflow-wrap: anywhere; }
 .error, .is-error { color: var(--problem); }
 .release { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-top: 12px; font-size: 14px; color: var(--muted); }
@@ -86,7 +86,7 @@ h1 img { display: block; width: 280px; margin-left: -3px; }
 .account strong { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 15px; line-height: 20px; font-weight: 500; color: #fff; }
 
 footer { display: flex; align-items: center; gap: 24px; height: 52px; padding: 0 var(--edge); font-size: 13px; color: var(--muted); }
-footer > span:first-child { margin-right: auto; }
+.disclaimer { flex: 1; font-size: 12px; line-height: 16px; text-wrap: balance; }
 footer .text-button { font-size: 13px; font-weight: 400; color: var(--toned); }
 
 .drawer { width: min(480px, 100vw); height: 100vh; max-width: none; max-height: none; margin: 0 0 0 auto; padding: 0; border: 0; border-left: 1px solid var(--line-strong); background: var(--panel); color: var(--text); }

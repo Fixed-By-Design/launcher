@@ -2,6 +2,9 @@
 
 Launcher communautaire Windows x64 et macOS Apple Silicon/Intel pour Fixed SMP. Accès par Discord, authentification Microsoft/Minecraft Java, installation isolée de Java/Fabric et synchronisation du modpack.
 
+> Édité par Fixed By Design. Produit Minecraft non officiel, ni approuvé par Mojang ou Microsoft, ni associé à eux.
+> NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
+
 ## Installer
 
 Télécharger le petit installateur correspondant à son système depuis les [releases](https://github.com/Fixed-By-Design/launcher/releases/latest). Il recherche la dernière release standard compatible au moment de l’installation, puis télécharge et vérifie le launcher complet. Aucun compte GitHub ni jeton n’est nécessaire.
