@@ -37,6 +37,11 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run test:ui
+      - if: runner.os == 'macOS'
+        run: bash scripts/import-signing-certificate.sh
+        env:
+          MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
       - run: npx electron-builder ${{ matrix.target }} --publish never
       - if: runner.os == 'Windows'
         shell: pwsh

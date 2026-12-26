@@ -47,6 +47,7 @@
     "mac": {
       "artifactName": "FBD-Launcher-${version}-macos-${arch}.${ext}",
       "identity": "-",
+      "sign": "scripts/sign-mac.cjs",
       "notarize": false,
       "target": [
         "dmg",
